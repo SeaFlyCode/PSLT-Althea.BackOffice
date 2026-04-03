@@ -1,7 +1,10 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, Edit, Trash2, ChevronDown, ChevronUp, RefreshCcw } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import DataTable, { Column } from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
 import SearchBar from '@/components/ui/SearchBar'
@@ -11,6 +14,16 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { ApiError, categoriesApi } from '@/lib/api'
 import { Category } from '@/types'
 import PageHeader from '@/components/layout/PageHeader'
+import FormActions from '@/components/ui/form/FormActions'
+import FormField from '@/components/ui/form/FormField'
+
+const categoryFormSchema = z.object({
+  name: z.string().trim().min(1, 'Le nom est requis.'),
+  description: z.string().trim(),
+  slug: z.string().trim().min(1, 'Le slug est requis.').regex(/^[a-z0-9-]+$/, 'Utilisez seulement des minuscules, chiffres et tirets.'),
+})
+
+type CategoryFormValues = z.infer<typeof categoryFormSchema>
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([])
@@ -27,14 +40,26 @@ export default function CategoriesPage() {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[]>([])
-  const [newCategoryName, setNewCategoryName] = useState('')
-  const [newCategoryDescription, setNewCategoryDescription] = useState('')
-  const [newCategorySlug, setNewCategorySlug] = useState('')
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
-  const [editCategoryName, setEditCategoryName] = useState('')
-  const [editCategoryDescription, setEditCategoryDescription] = useState('')
-  const [editCategorySlug, setEditCategorySlug] = useState('')
   const { pushToast } = useToast()
+
+  const addCategoryForm = useForm<CategoryFormValues>({
+    resolver: zodResolver(categoryFormSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      slug: '',
+    },
+  })
+
+  const editCategoryForm = useForm<CategoryFormValues>({
+    resolver: zodResolver(categoryFormSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      slug: '',
+    },
+  })
 
   const refreshCategories = useCallback(async () => {
     const items = await categoriesApi.list()
@@ -66,17 +91,13 @@ export default function CategoriesPage() {
 
   const selectedCategoriesSet = useMemo(() => new Set(selectedCategories), [selectedCategories])
 
-  const resetNewCategoryForm = () => {
-    setNewCategoryName('')
-    setNewCategoryDescription('')
-    setNewCategorySlug('')
-  }
-
   const resetEditCategoryForm = () => {
     setEditingCategory(null)
-    setEditCategoryName('')
-    setEditCategoryDescription('')
-    setEditCategorySlug('')
+    editCategoryForm.reset({
+      name: '',
+      description: '',
+      slug: '',
+    })
   }
 
   const filteredCategories = useMemo(() => {
@@ -207,19 +228,17 @@ export default function CategoriesPage() {
     })
   }
 
-  const handleAddCategory = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
+  const handleAddCategory = addCategoryForm.handleSubmit(async (values) => {
     try {
       const created = await categoriesApi.create({
-        name: newCategoryName,
-        description: newCategoryDescription,
-        slug: newCategorySlug,
+        name: values.name,
+        description: values.description,
+        slug: values.slug,
       })
 
       await refreshCategories()
       setIsAddModalOpen(false)
-      resetNewCategoryForm()
+      addCategoryForm.reset()
 
       pushToast({
         type: 'success',
@@ -228,6 +247,14 @@ export default function CategoriesPage() {
       })
     } catch (error) {
       if (error instanceof ApiError) {
+        if (error.fieldErrors) {
+          Object.entries(error.fieldErrors).forEach(([field, message]) => {
+            if (field === 'name' || field === 'description' || field === 'slug') {
+              addCategoryForm.setError(field, { type: 'server', message })
+            }
+          })
+        }
+
         pushToast({ type: 'error', title: error.code, message: error.message })
         return
       }
@@ -238,26 +265,26 @@ export default function CategoriesPage() {
         message: 'La categorie n a pas pu etre creee.',
       })
     }
-  }
+  })
 
   const openEditModal = (category: Category) => {
     setEditingCategory(category)
-    setEditCategoryName(category.name)
-    setEditCategoryDescription(category.description)
-    setEditCategorySlug(category.slug)
+    editCategoryForm.reset({
+      name: category.name,
+      description: category.description,
+      slug: category.slug,
+    })
     setIsEditModalOpen(true)
   }
 
-  const handleUpdateCategory = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
+  const handleUpdateCategory = editCategoryForm.handleSubmit(async (values) => {
     if (!editingCategory) return
 
     try {
       const updated = await categoriesApi.update(editingCategory.id, {
-        name: editCategoryName,
-        description: editCategoryDescription,
-        slug: editCategorySlug,
+        name: values.name,
+        description: values.description,
+        slug: values.slug,
       })
 
       await refreshCategories()
@@ -271,6 +298,14 @@ export default function CategoriesPage() {
       })
     } catch (error) {
       if (error instanceof ApiError) {
+        if (error.fieldErrors) {
+          Object.entries(error.fieldErrors).forEach(([field, message]) => {
+            if (field === 'name' || field === 'description' || field === 'slug') {
+              editCategoryForm.setError(field, { type: 'server', message })
+            }
+          })
+        }
+
         pushToast({ type: 'error', title: error.code, message: error.message })
         return
       }
@@ -281,7 +316,7 @@ export default function CategoriesPage() {
         message: 'La categorie n a pas pu etre modifiee.',
       })
     }
-  }
+  })
 
   const handleMoveCategory = async (categoryId: string, direction: 'up' | 'down') => {
     try {
@@ -595,53 +630,68 @@ export default function CategoriesPage() {
 
       <Modal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        onClose={() => {
+          setIsAddModalOpen(false)
+          addCategoryForm.reset()
+        }}
         title="Ajouter une categorie"
         size="md"
       >
         <form className="space-y-4" onSubmit={handleAddCategory}>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Nom de la categorie</label>
+          <FormField
+            label="Nom de la categorie"
+            htmlFor="category-name"
+            error={addCategoryForm.formState.errors.name?.message}
+          >
             <input
+              id="category-name"
               type="text"
-              value={newCategoryName}
-              onChange={(event) => setNewCategoryName(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Ex: Equipement diagnostic"
+              {...addCategoryForm.register('name')}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+          </FormField>
+          <FormField
+            label="Description"
+            htmlFor="category-description"
+            error={addCategoryForm.formState.errors.description?.message}
+          >
             <textarea
+              id="category-description"
               rows={3}
-              value={newCategoryDescription}
-              onChange={(event) => setNewCategoryDescription(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Description de la categorie..."
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">URL slug</label>
-            <input
-              type="text"
-              value={newCategorySlug}
-              onChange={(event) => setNewCategorySlug(event.target.value)}
+              {...addCategoryForm.register('description')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="equipement-diagnostic"
             />
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
+          </FormField>
+          <FormField
+            label="URL slug"
+            htmlFor="category-slug"
+            error={addCategoryForm.formState.errors.slug?.message}
+          >
+            <input
+              id="category-slug"
+              type="text"
+              placeholder="equipement-diagnostic"
+              {...addCategoryForm.register('slug')}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </FormField>
+          <FormActions>
             <button
               type="button"
-              onClick={() => setIsAddModalOpen(false)}
+              onClick={() => {
+                setIsAddModalOpen(false)
+                addCategoryForm.reset()
+              }}
               className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
             >
               Annuler
             </button>
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary" disabled={addCategoryForm.formState.isSubmitting}>
               Ajouter la categorie
             </button>
-          </div>
+          </FormActions>
         </form>
       </Modal>
 
@@ -655,34 +705,43 @@ export default function CategoriesPage() {
         size="md"
       >
         <form className="space-y-4" onSubmit={handleUpdateCategory}>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Nom de la categorie</label>
+          <FormField
+            label="Nom de la categorie"
+            htmlFor="category-edit-name"
+            error={editCategoryForm.formState.errors.name?.message}
+          >
             <input
+              id="category-edit-name"
               type="text"
-              value={editCategoryName}
-              onChange={(event) => setEditCategoryName(event.target.value)}
+              {...editCategoryForm.register('name')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+          </FormField>
+          <FormField
+            label="Description"
+            htmlFor="category-edit-description"
+            error={editCategoryForm.formState.errors.description?.message}
+          >
             <textarea
+              id="category-edit-description"
               rows={3}
-              value={editCategoryDescription}
-              onChange={(event) => setEditCategoryDescription(event.target.value)}
+              {...editCategoryForm.register('description')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">URL slug</label>
+          </FormField>
+          <FormField
+            label="URL slug"
+            htmlFor="category-edit-slug"
+            error={editCategoryForm.formState.errors.slug?.message}
+          >
             <input
+              id="category-edit-slug"
               type="text"
-              value={editCategorySlug}
-              onChange={(event) => setEditCategorySlug(event.target.value)}
+              {...editCategoryForm.register('slug')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
+          </FormField>
+          <FormActions>
             <button
               type="button"
               onClick={() => {
@@ -693,10 +752,10 @@ export default function CategoriesPage() {
             >
               Annuler
             </button>
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary" disabled={editCategoryForm.formState.isSubmitting}>
               Enregistrer les modifications
             </button>
-          </div>
+          </FormActions>
         </form>
       </Modal>
     </div>
