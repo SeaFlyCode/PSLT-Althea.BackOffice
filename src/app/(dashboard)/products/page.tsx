@@ -1,19 +1,25 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
+import Image from 'next/image'
 import { Plus, Download, Trash2, Edit, Eye } from 'lucide-react'
 import DataTable, { Column } from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
 import SearchBar from '@/components/ui/SearchBar'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
-import { Product } from '@/types'
-import { mockProducts } from '@/lib/mockData'
+import { useToast } from '@/components/ui/ToastProvider'
+import { Category, Product } from '@/types'
+import { categoriesApi, productsApi, ApiError } from '@/lib/api'
+import { mockCategories, mockProducts } from '@/lib/mockData'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import Image from 'next/image'
+import PageHeader from '@/components/layout/PageHeader'
 
 export default function ProductsPage() {
-  const [products] = useState<Product[]>(mockProducts)
+  const [products, setProducts] = useState<Product[]>(mockProducts)
+  const [categories, setCategories] = useState<Category[]>(mockCategories)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -21,9 +27,143 @@ export default function ProductsPage() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   const [selectedProducts, setSelectedProducts] = useState<string[]>([])
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
+  const [deleteTargetIds, setDeleteTargetIds] = useState<string[]>([])
+  const [viewProduct, setViewProduct] = useState<Product | null>(null)
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [filterCategory, setFilterCategory] = useState<string>('all')
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [filterStock, setFilterStock] = useState<string>('all')
+  const [newProductName, setNewProductName] = useState('')
+  const [newProductDescription, setNewProductDescription] = useState('')
+  const [newProductPriceHT, setNewProductPriceHT] = useState('')
+  const [newProductTva, setNewProductTva] = useState('20')
+  const [newProductCategoryId, setNewProductCategoryId] = useState('')
+  const [newProductStock, setNewProductStock] = useState('0')
+  const [newProductImageUrl, setNewProductImageUrl] = useState('')
+  const [editProductName, setEditProductName] = useState('')
+  const [editProductDescription, setEditProductDescription] = useState('')
+  const [editProductPriceHT, setEditProductPriceHT] = useState('')
+  const [editProductTva, setEditProductTva] = useState('20')
+  const [editProductCategoryId, setEditProductCategoryId] = useState('')
+  const [editProductStock, setEditProductStock] = useState('0')
+  const [editProductStatus, setEditProductStatus] = useState<Product['status']>('draft')
+  const [editProductImageUrl, setEditProductImageUrl] = useState('')
+  const { pushToast } = useToast()
+
+  useEffect(() => {
+    let isMounted = true
+
+    const loadData = async () => {
+      setLoadError('')
+      setIsLoading(true)
+
+      try {
+        const [loadedProducts, loadedCategories] = await Promise.all([
+          productsApi.list(),
+          categoriesApi.list(),
+        ])
+
+        if (!isMounted) return
+
+        setProducts(loadedProducts)
+        setCategories(loadedCategories)
+      } catch (error) {
+        if (!isMounted) return
+        setLoadError('Le catalogue produit est indisponible.')
+
+        pushToast({
+          type: 'error',
+          title: 'Chargement produits impossible',
+          message: error instanceof ApiError ? error.message : 'Les donnees locales ont ete ignorees.',
+        })
+      } finally {
+        if (isMounted) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    void loadData()
+
+    return () => {
+      isMounted = false
+    }
+  }, [pushToast])
+
+  const persistProducts = async (nextProducts: Product[]) => {
+    setProducts(nextProducts)
+
+    try {
+      await productsApi.save(nextProducts)
+    } catch (error) {
+      pushToast({
+        type: 'error',
+        title: 'Sauvegarde impossible',
+        message: error instanceof ApiError ? error.message : 'La synchronisation locale a echoue.',
+      })
+    }
+  }
+
+  const retryLoadData = () => {
+    void Promise.all([productsApi.list(), categoriesApi.list()]).then(([loadedProducts, loadedCategories]) => {
+      setProducts(loadedProducts)
+      setCategories(loadedCategories)
+      setLoadError('')
+      setIsLoading(false)
+    }).catch((error) => {
+      setLoadError('Le catalogue produit est indisponible.')
+      pushToast({
+        type: 'error',
+        title: 'Rechargement impossible',
+        message: error instanceof ApiError ? error.message : 'La tentative de rechargement a echoue.',
+      })
+    })
+  }
+
+  const buildProductFromForm = (
+    productId: string,
+    baseProduct: Product | null,
+    values: {
+      name: string
+      description: string
+      priceHT: string
+      tva: string
+      categoryId: string
+      stock: string
+      status?: Product['status']
+      imageUrl: string
+    },
+  ) => {
+    const category = categories.find((item) => item.id === values.categoryId)
+    const priceHT = Number(values.priceHT)
+    const tva = Number(values.tva)
+    const stock = Number(values.stock)
+
+    if (!values.name.trim() || !category || Number.isNaN(priceHT) || Number.isNaN(stock)) {
+      return null
+    }
+
+    const price = Number((priceHT * (1 + tva / 100)).toFixed(2))
+
+    return {
+      id: productId,
+      name: values.name.trim(),
+      description: values.description.trim(),
+      price,
+      priceHT,
+      tva,
+      stock,
+      status: values.status ?? baseProduct?.status ?? 'draft',
+      category,
+      images: values.imageUrl.trim() ? [values.imageUrl.trim()] : baseProduct?.images ?? [],
+      createdAt: baseProduct?.createdAt ?? new Date(),
+      updatedAt: new Date(),
+    } satisfies Product
+  }
+
+  const selectedProductsSet = useMemo(() => new Set(selectedProducts), [selectedProducts])
 
   // Filtrage et tri
   const filteredProducts = useMemo(() => {
@@ -75,7 +215,216 @@ export default function ProductsPage() {
     return filteredProducts.slice(start, start + pageSize)
   }, [filteredProducts, currentPage, pageSize])
 
-  const totalPages = Math.ceil(filteredProducts.length / pageSize)
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+
+  const allVisibleSelected =
+    paginatedProducts.length > 0 && paginatedProducts.every((product) => selectedProductsSet.has(product.id))
+
+  const someVisibleSelected =
+    paginatedProducts.some((product) => selectedProductsSet.has(product.id)) && !allVisibleSelected
+
+  const toggleProductSelection = (productId: string) => {
+    setSelectedProducts((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    )
+  }
+
+  const toggleVisibleSelection = () => {
+    const visibleIds = paginatedProducts.map((product) => product.id)
+
+    if (allVisibleSelected) {
+      setSelectedProducts((prev) => prev.filter((id) => !visibleIds.includes(id)))
+      return
+    }
+
+    setSelectedProducts((prev) => Array.from(new Set([...prev, ...visibleIds])))
+  }
+
+  const handleBulkStatusUpdate = async (nextStatus: Product['status']) => {
+    if (selectedProducts.length === 0) return
+
+    const nextProducts: Product[] = products.map((product) =>
+      selectedProductsSet.has(product.id)
+        ? { ...product, status: nextStatus, updatedAt: new Date() }
+        : product
+    )
+
+    await persistProducts(nextProducts)
+
+    pushToast({
+      type: 'success',
+      title: 'Produits mis a jour',
+      message: `${selectedProducts.length} produit${selectedProducts.length > 1 ? 's' : ''} modifie${selectedProducts.length > 1 ? 's' : ''}.`,
+    })
+  }
+
+  const openDeleteConfirm = (ids: string[]) => {
+    if (ids.length === 0) return
+    setDeleteTargetIds(ids)
+    setIsDeleteConfirmOpen(true)
+  }
+
+  const handleConfirmedDelete = async () => {
+    const targetIds = new Set(deleteTargetIds)
+    const nextProducts = products.filter((product) => !targetIds.has(product.id))
+    await persistProducts(nextProducts)
+    setSelectedProducts((prev) => prev.filter((id) => !targetIds.has(id)))
+    setIsDeleteConfirmOpen(false)
+    setDeleteTargetIds([])
+
+    pushToast({
+      type: 'success',
+      title: 'Suppression effectuee',
+      message: 'La selection de produits a ete supprimee.',
+    })
+  }
+
+  const handleRowStatusToggle = async (productId: string) => {
+    const nextProducts: Product[] = products.map((product) =>
+      product.id === productId
+        ? {
+            ...product,
+            status: product.status === 'published' ? 'draft' : 'published',
+            updatedAt: new Date(),
+          }
+        : product
+    )
+
+    const target = nextProducts.find((product) => product.id === productId)
+
+    await persistProducts(nextProducts)
+
+    if (target) {
+      pushToast({
+        type: 'info',
+        title: 'Statut bascule',
+        message: `${target.name} a ete mis a jour.`,
+      })
+    }
+  }
+
+  const openEditProduct = (product: Product) => {
+    setEditingProduct(product)
+    setEditProductName(product.name)
+    setEditProductDescription(product.description)
+    setEditProductPriceHT(product.priceHT.toFixed(2))
+    setEditProductTva(String(product.tva))
+    setEditProductCategoryId(product.category.id)
+    setEditProductStock(String(product.stock))
+    setEditProductStatus(product.status)
+    setEditProductImageUrl(product.images[0] ?? '')
+    setIsEditModalOpen(true)
+  }
+
+  const handleAddProduct = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    const newProduct = buildProductFromForm(`prod-${Date.now()}`, null, {
+      name: newProductName,
+      description: newProductDescription,
+      priceHT: newProductPriceHT,
+      tva: newProductTva,
+      categoryId: newProductCategoryId,
+      stock: newProductStock,
+      imageUrl: newProductImageUrl,
+    })
+
+    if (!newProduct) {
+      pushToast({
+        type: 'error',
+        title: 'Formulaire incomplet',
+        message: 'Renseignez les champs obligatoires du produit.',
+      })
+      return
+    }
+
+    await persistProducts([newProduct, ...products])
+    setIsAddModalOpen(false)
+    setNewProductName('')
+    setNewProductDescription('')
+    setNewProductPriceHT('')
+    setNewProductTva('20')
+    setNewProductCategoryId('')
+    setNewProductStock('0')
+    setNewProductImageUrl('')
+
+    pushToast({
+      type: 'success',
+      title: 'Produit ajoute',
+      message: `${newProduct.name} a ete cree en brouillon.`,
+    })
+  }
+
+  const handleUpdateProduct = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    if (!editingProduct) return
+
+    const updatedProduct = buildProductFromForm(editingProduct.id, editingProduct, {
+      name: editProductName,
+      description: editProductDescription,
+      priceHT: editProductPriceHT,
+      tva: editProductTva,
+      categoryId: editProductCategoryId,
+      stock: editProductStock,
+      status: editProductStatus,
+      imageUrl: editProductImageUrl,
+    })
+
+    if (!updatedProduct) {
+      pushToast({
+        type: 'error',
+        title: 'Formulaire incomplet',
+        message: 'Renseignez les champs obligatoires du produit.',
+      })
+      return
+    }
+
+    const nextProducts = products.map((product) =>
+      product.id === editingProduct.id ? updatedProduct : product
+    )
+
+    await persistProducts(nextProducts)
+    setIsEditModalOpen(false)
+    setEditingProduct(null)
+
+    pushToast({
+      type: 'success',
+      title: 'Produit mis a jour',
+      message: `${updatedProduct.name} a ete enregistre.`,
+    })
+  }
+
+  const handleBulkExport = () => {
+    if (selectedProducts.length === 0) return
+
+    const rows = products.filter((product) => selectedProductsSet.has(product.id))
+    const header = ['id', 'nom', 'categorie', 'prix_ttc', 'stock', 'statut']
+    const body = rows.map((product) => [
+      product.id,
+      product.name,
+      product.category.name,
+      product.price.toFixed(2),
+      String(product.stock),
+      product.status,
+    ])
+
+    const csv = [header, ...body]
+      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+      .join('\n')
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'produits-selection.csv'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -88,13 +437,50 @@ export default function ProductsPage() {
 
   const columns: Column<Product>[] = [
     {
+      key: 'selection',
+      label: (
+        <input
+          type="checkbox"
+          checked={allVisibleSelected}
+          ref={(input) => {
+            if (input) {
+              input.indeterminate = someVisibleSelected
+            }
+          }}
+          onChange={toggleVisibleSelection}
+          className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+          aria-label="Selectionner tous les produits visibles"
+        />
+      ),
+      render: (product) => (
+        <input
+          type="checkbox"
+          checked={selectedProductsSet.has(product.id)}
+          onChange={() => toggleProductSelection(product.id)}
+          className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+          aria-label={`Selectionner ${product.name}`}
+        />
+      ),
+    },
+    {
       key: 'image',
       label: 'Image',
       render: (product) => (
-        <div className="relative w-12 h-12 bg-gray-100 rounded-lg overflow-hidden">
-          <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs">
-            IMG
-          </div>
+        <div className="relative h-12 w-12 overflow-hidden rounded-lg bg-gray-100">
+          {product.images[0] ? (
+            <Image
+              src={product.images[0]}
+              alt={product.name}
+              width={48}
+              height={48}
+              className="h-full w-full object-cover"
+              unoptimized
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-xs text-gray-400">
+              IMG
+            </div>
+          )}
         </div>
       ),
     },
@@ -178,13 +564,28 @@ export default function ProductsPage() {
       label: 'Actions',
       render: (product) => (
         <div className="flex items-center gap-2">
-          <button className="p-1 text-gray-600 hover:text-primary transition-colors">
+          <button
+            type="button"
+            onClick={() => setViewProduct(product)}
+            className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
+            aria-label={`Voir ${product.name}`}
+          >
             <Eye className="h-4 w-4" />
           </button>
-          <button className="p-1 text-gray-600 hover:text-primary transition-colors">
+          <button
+            type="button"
+            onClick={() => openEditProduct(product)}
+            className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
+            aria-label={`Modifier ${product.name}`}
+          >
             <Edit className="h-4 w-4" />
           </button>
-          <button className="p-1 text-gray-600 hover:text-status-error transition-colors">
+          <button
+            type="button"
+            onClick={() => openDeleteConfirm([product.id])}
+            className="rounded p-1 text-gray-600 transition-colors hover:text-status-error"
+            aria-label={`Supprimer ${product.name}`}
+          >
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
@@ -194,48 +595,54 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-heading font-semibold text-dark">
-            Gestion des Produits
-          </h1>
-          <p className="text-gray-600 mt-1">
-            {filteredProducts.length} produit{filteredProducts.length > 1 ? 's' : ''}
-          </p>
-        </div>
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Plus className="h-5 w-5" />
-          Ajouter un produit
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Catalogue"
+        title="Gestion des produits"
+        description={`${filteredProducts.length} produit${filteredProducts.length > 1 ? 's' : ''} dans le catalogue.`}
+        actions={(
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="btn-primary inline-flex items-center gap-2"
+          >
+            <Plus className="h-5 w-5" />
+            Ajouter un produit
+          </button>
+        )}
+      />
 
-      {/* Filtres et recherche */}
-      <div className="card space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="app-panel space-y-4 p-5 md:p-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <SearchBar
             value={searchQuery}
-            onChange={setSearchQuery}
+            onChange={(value) => {
+              setSearchQuery(value)
+              setCurrentPage(1)
+            }}
             placeholder="Rechercher un produit..."
+            ariaLabel="Rechercher un produit"
           />
           <select
             value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            onChange={(e) => {
+              setFilterCategory(e.target.value)
+              setCurrentPage(1)
+            }}
+            className="input-base bg-shell-surface"
           >
             <option value="all">Toutes les catégories</option>
-            <option value="1">Équipement diagnostic</option>
-            <option value="2">Mobilier médical</option>
-            <option value="3">Instruments chirurgicaux</option>
-            <option value="4">Consommables</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
           </select>
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            onChange={(e) => {
+              setFilterStatus(e.target.value)
+              setCurrentPage(1)
+            }}
+            className="input-base bg-shell-surface"
           >
             <option value="all">Tous les statuts</option>
             <option value="published">Publié</option>
@@ -243,8 +650,11 @@ export default function ProductsPage() {
           </select>
           <select
             value={filterStock}
-            onChange={(e) => setFilterStock(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            onChange={(e) => {
+              setFilterStock(e.target.value)
+              setCurrentPage(1)
+            }}
+            className="input-base bg-shell-surface"
           >
             <option value="all">Tout le stock</option>
             <option value="in-stock">En stock</option>
@@ -253,21 +663,39 @@ export default function ProductsPage() {
           </select>
         </div>
 
-        {/* Actions groupées */}
         {selectedProducts.length > 0 && (
-          <div className="flex items-center gap-4 p-4 bg-primary-light rounded-lg">
+          <div className="flex items-center gap-4 rounded-xl border border-primary/10 bg-primary-light/50 p-4">
             <span className="text-sm font-medium text-dark">
               {selectedProducts.length} produit{selectedProducts.length > 1 ? 's' : ''}{' '}
               sélectionné{selectedProducts.length > 1 ? 's' : ''}
             </span>
-            <button className="px-4 py-2 text-sm bg-dark text-white rounded-lg hover:bg-dark/90 transition-colors">
-              Modifier le statut
+            <button
+              type="button"
+              onClick={() => handleBulkStatusUpdate('published')}
+              className="rounded-lg bg-dark px-4 py-2 text-sm text-white transition-colors hover:bg-dark/90"
+            >
+              Publier
             </button>
-            <button className="px-4 py-2 text-sm bg-status-error text-white rounded-lg hover:bg-status-error/90 transition-colors flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleBulkStatusUpdate('draft')}
+              className="rounded-lg bg-gray-700 px-4 py-2 text-sm text-white transition-colors hover:bg-gray-800"
+            >
+              Mettre en brouillon
+            </button>
+            <button
+              type="button"
+              onClick={() => openDeleteConfirm(selectedProducts)}
+              className="flex items-center gap-2 rounded-lg bg-status-error px-4 py-2 text-sm text-white transition-colors hover:bg-status-error/90"
+            >
               <Trash2 className="h-4 w-4" />
               Supprimer
             </button>
-            <button className="px-4 py-2 text-sm bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleBulkExport}
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-white transition-colors hover:bg-primary-hover"
+            >
               <Download className="h-4 w-4" />
               Exporter
             </button>
@@ -275,39 +703,265 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {/* Tableau */}
-      <div className="card p-0">
-        <DataTable
-          columns={columns}
-          data={paginatedProducts}
-          onSort={handleSort}
-          sortKey={sortKey}
-          sortDirection={sortDirection}
-        />
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          pageSize={pageSize}
-          totalItems={filteredProducts.length}
-          onPageChange={setCurrentPage}
-          onPageSizeChange={setPageSize}
-        />
-      </div>
+      {loadError ? (
+        <div className="card space-y-4 text-center" role="alert" aria-live="assertive" aria-atomic="true">
+          <div>
+            <h3 className="text-lg font-heading font-semibold text-dark">Chargement impossible</h3>
+            <p className="mt-1 text-sm text-gray-600">{loadError}</p>
+          </div>
+          <div className="flex justify-center">
+            <button type="button" onClick={retryLoadData} className="btn-primary">
+              Reessayer
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="card p-0">
+          <DataTable
+            columns={columns}
+            data={paginatedProducts}
+            onSort={handleSort}
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            emptyMessage="Aucun produit trouve"
+            isLoading={isLoading}
+          />
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            totalItems={filteredProducts.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setCurrentPage(1)
+            }}
+          />
+        </div>
+      )}
 
       {/* Modal d'ajout */}
+      <Modal
+        isOpen={isDeleteConfirmOpen}
+        onClose={() => setIsDeleteConfirmOpen(false)}
+        title="Confirmer la suppression"
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-700">
+            Vous allez supprimer {deleteTargetIds.length} produit{deleteTargetIds.length > 1 ? 's' : ''}. Cette action est irreversible.
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsDeleteConfirmOpen(false)}
+              className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmedDelete}
+              className="rounded-lg bg-status-error px-4 py-2 text-sm text-white transition-colors hover:bg-status-error/90"
+            >
+              Confirmer la suppression
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!viewProduct}
+        onClose={() => setViewProduct(null)}
+        title="Detail du produit"
+        size="md"
+      >
+        {viewProduct && (
+          <div className="space-y-4 text-sm text-gray-700">
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+              {viewProduct.images[0] ? (
+                <Image
+                  src={viewProduct.images[0]}
+                  alt={viewProduct.name}
+                  width={720}
+                  height={320}
+                  className="h-56 w-full object-cover"
+                  unoptimized
+                />
+              ) : (
+                <div className="flex h-56 items-center justify-center text-gray-400">
+                  Aucune image
+                </div>
+              )}
+            </div>
+            <p><span className="font-medium text-dark">Nom:</span> {viewProduct.name}</p>
+            <p><span className="font-medium text-dark">Categorie:</span> {viewProduct.category.name}</p>
+            <p><span className="font-medium text-dark">Prix TTC:</span> {formatCurrency(viewProduct.price)}</p>
+            <p><span className="font-medium text-dark">Stock:</span> {viewProduct.stock}</p>
+            <p><span className="font-medium text-dark">Statut:</span> {viewProduct.status === 'published' ? 'Publie' : 'Brouillon'}</p>
+            <p><span className="font-medium text-dark">Description:</span> {viewProduct.description}</p>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          setIsEditModalOpen(false)
+          setEditingProduct(null)
+        }}
+        title="Modifier le produit"
+        size="lg"
+      >
+        <form className="space-y-4" onSubmit={handleUpdateProduct}>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Nom du produit</label>
+            <input
+              type="text"
+              value={editProductName}
+              onChange={(event) => setEditProductName(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+            <textarea
+              rows={3}
+              value={editProductDescription}
+              onChange={(event) => setEditProductDescription(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Prix HT</label>
+              <input
+                type="number"
+                step="0.01"
+                value={editProductPriceHT}
+                onChange={(event) => setEditProductPriceHT(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">TVA (%)</label>
+              <select
+                value={editProductTva}
+                onChange={(event) => setEditProductTva(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="20">20%</option>
+                <option value="10">10%</option>
+                <option value="5.5">5.5%</option>
+                <option value="0">0%</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Catégorie</label>
+              <select
+                value={editProductCategoryId}
+                onChange={(event) => setEditProductCategoryId(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Stock</label>
+              <input
+                type="number"
+                value={editProductStock}
+                onChange={(event) => setEditProductStock(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Statut</label>
+              <select
+                value={editProductStatus}
+                onChange={(event) => setEditProductStatus(event.target.value as Product['status'])}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="published">Publié</option>
+                <option value="draft">Brouillon</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">URL image locale</label>
+              <input
+                type="url"
+                value={editProductImageUrl}
+                onChange={(event) => setEditProductImageUrl(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                placeholder="https://..."
+              />
+            </div>
+          </div>
+          <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
+            <p className="mb-3 text-sm font-medium text-gray-700">Aperçu image simulé</p>
+            <div className="flex items-center gap-4">
+              <div className="h-24 w-24 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                {editProductImageUrl.trim() ? (
+                  <Image
+                    src={editProductImageUrl.trim()}
+                    alt={editProductName || 'Apercu produit'}
+                    width={96}
+                    height={96}
+                    className="h-full w-full object-cover"
+                    unoptimized
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-xs text-gray-400">
+                    Preview
+                  </div>
+                )}
+              </div>
+              <div className="text-xs text-gray-500">
+                Cette URL simule un upload local. Le backend remplacera ce comportement plus tard.
+              </div>
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditModalOpen(false)
+                setEditingProduct(null)
+              }}
+              className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
+            >
+              Annuler
+            </button>
+            <button type="submit" className="btn-primary">
+              Enregistrer les modifications
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         title="Ajouter un produit"
         size="lg"
       >
-        <form className="space-y-4">
+        <form className="space-y-4" onSubmit={handleAddProduct}>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Nom du produit
             </label>
             <input
               type="text"
+              value={newProductName}
+              onChange={(event) => setNewProductName(event.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Ex: Stéthoscope Littmann"
             />
@@ -318,6 +972,8 @@ export default function ProductsPage() {
             </label>
             <textarea
               rows={3}
+              value={newProductDescription}
+              onChange={(event) => setNewProductDescription(event.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Description détaillée du produit..."
             />
@@ -330,6 +986,8 @@ export default function ProductsPage() {
               <input
                 type="number"
                 step="0.01"
+                value={newProductPriceHT}
+                onChange={(event) => setNewProductPriceHT(event.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="0.00"
               />
@@ -338,7 +996,11 @@ export default function ProductsPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 TVA (%)
               </label>
-              <select className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <select
+                value={newProductTva}
+                onChange={(event) => setNewProductTva(event.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+              >
                 <option value="20">20%</option>
                 <option value="10">10%</option>
                 <option value="5.5">5.5%</option>
@@ -351,10 +1013,15 @@ export default function ProductsPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Catégorie
               </label>
-              <select className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <select
+                value={newProductCategoryId}
+                onChange={(event) => setNewProductCategoryId(event.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+              >
                 <option value="">Sélectionner une catégorie</option>
-                <option value="1">Équipement diagnostic</option>
-                <option value="2">Mobilier médical</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -363,9 +1030,45 @@ export default function ProductsPage() {
               </label>
               <input
                 type="number"
+                value={newProductStock}
+                onChange={(event) => setNewProductStock(event.target.value)}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="0"
               />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">URL image locale</label>
+            <input
+              type="url"
+              value={newProductImageUrl}
+              onChange={(event) => setNewProductImageUrl(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              placeholder="https://..."
+            />
+          </div>
+          <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
+            <p className="mb-3 text-sm font-medium text-gray-700">Aperçu image simulé</p>
+            <div className="flex items-center gap-4">
+              <div className="h-24 w-24 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                {newProductImageUrl.trim() ? (
+                  <Image
+                    src={newProductImageUrl.trim()}
+                    alt={newProductName || 'Apercu nouveau produit'}
+                    width={96}
+                    height={96}
+                    className="h-full w-full object-cover"
+                    unoptimized
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-xs text-gray-400">
+                    Preview
+                  </div>
+                )}
+              </div>
+              <div className="text-xs text-gray-500">
+                Cette URL simule un upload local. Le backend remplacera ce comportement plus tard.
+              </div>
             </div>
           </div>
           <div className="flex justify-end gap-3 pt-4">
