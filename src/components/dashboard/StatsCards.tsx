@@ -35,17 +35,17 @@ const stats = [
 
 export default function StatsCards() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
       {stats.map((stat) => (
-        <div key={stat.name} className="card">
-          <div className="flex items-center justify-between">
+        <div key={stat.name} className="app-panel p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-4">
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-600">{stat.name}</p>
-              <p className="text-3xl font-heading font-semibold text-dark mt-2">
+              <p className="mt-2 text-3xl font-heading font-semibold text-dark">
                 {stat.value}
               </p>
               <p
-                className={`text-sm mt-2 ${
+                className={`mt-2 text-sm ${
                   stat.changeType === 'positive'
                     ? 'text-status-success'
                     : stat.changeType === 'negative'
@@ -56,7 +56,7 @@ export default function StatsCards() {
                 {stat.change}
               </p>
             </div>
-            <div className="bg-primary-light p-3 rounded-lg">
+            <div className="rounded-2xl bg-primary-light p-3 ring-1 ring-primary/10">
               <stat.icon className="h-6 w-6 text-primary" />
             </div>
           </div>
