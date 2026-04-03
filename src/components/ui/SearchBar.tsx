@@ -1,23 +1,52 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 
 interface SearchBarProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  ariaLabel?: string
+  debounceMs?: number
 }
 
-export default function SearchBar({ value, onChange, placeholder = 'Rechercher...' }: SearchBarProps) {
+export default function SearchBar({
+  value,
+  onChange,
+  placeholder = 'Rechercher...',
+  ariaLabel = 'Recherche',
+  debounceMs = 250,
+}: SearchBarProps) {
+  const [draftValue, setDraftValue] = useState(value)
+
+  useEffect(() => {
+    setDraftValue(value)
+  }, [value])
+
+  useEffect(() => {
+    if (debounceMs <= 0) {
+      onChange(draftValue)
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      onChange(draftValue)
+    }, debounceMs)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [draftValue, debounceMs, onChange])
+
   return (
     <div className="relative">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
       <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        type="search"
+        value={draftValue}
+        onChange={(e) => setDraftValue(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+        aria-label={ariaLabel}
+        className="input-base bg-shell-surface pl-10"
       />
     </div>
   )
