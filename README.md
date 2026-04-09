@@ -1,110 +1,190 @@
 # Althea Systems - Backoffice
 
-Backoffice de gestion pour la plateforme e-commerce Althea Systems spécialisée dans le matériel médical.
+Backoffice de gestion pour la plateforme e-commerce Althea Systems, spécialisée dans le materiel medical.
 
-## 🚀 Stack Technique
+## Objectif
 
-- **Framework**: Next.js 14 (App Router)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS
-- **Icons**: Lucide React
-- **Charts**: Recharts
+Cette application centralise les operations administratives du backoffice :
 
-## 🎨 Charte Graphique
+- suivi de l'activite commerciale
+- gestion des produits et categories
+- gestion des utilisateurs
+- suivi des commandes et factures
+- traitement des messages entrants
 
-### Couleurs
-- **Primary (Turquoise)**: `#00a8b5`
-- **Primary Hover**: `#33bfc9`
-- **Background Light**: `#d4f4f7`
-- **Dark Blue**: `#003d5c`
-- **Success**: `#10b981`
-- **Warning**: `#F59E0B`
-- **Error**: `#ef4444`
+## Stack technique
+
+| Domaine | Choix |
+| --- | --- |
+| Framework | Next.js 14 (App Router) |
+| Langage | TypeScript |
+| UI | Tailwind CSS |
+| Composants icones | Lucide React |
+| Graphiques | Recharts |
+
+## Charte visuelle
+
+### Palette
+
+- Primary (Turquoise) : `#00a8b5`
+- Primary Hover : `#33bfc9`
+- Background Light : `#d4f4f7`
+- Dark Blue : `#003d5c`
+- Success : `#10b981`
+- Warning : `#f59e0b`
+- Error : `#ef4444`
 
 ### Typographie
-- **Titres**: Poppins Semibold
-- **Corps**: Inter Regular
 
-## 📦 Installation
+- Titres : Poppins SemiBold
+- Corps : Inter Regular
+
+## Prerequis
+
+- Node.js 18+
+- npm 9+
+
+## Installation et lancement
 
 ```bash
-# Installer les dépendances
+# 1) Installer les dependances
 npm install
 
-# Lancer le serveur de développement
+# 2) Lancer en developpement
+npm run dev
+```
+
+Application disponible sur : `http://localhost:3000`
+
+## Scripts utiles
+
+```bash
+# Developpement
 npm run dev
 
-# Lancer le serveur en nettoyant les caches Next/Turbo
+# Developpement avec nettoyage des caches (.next, .turbo)
 npm run dev:clean
 
-# Build pour la production
+# Build production
 npm run build
 
-# Build apres nettoyage complet des artefacts
+# Build production avec nettoyage des caches
 npm run build:clean
 
-# Nettoyer manuellement les caches de build
+# Lancer l'application en mode production
+npm run start
+
+# Lint
+npm run lint
+
+# Nettoyage manuel des artefacts Next/Turbo
 npm run clean
-
-# Lancer en production
-npm start
 ```
 
-## 📁 Structure du Projet
+## Structure du projet
 
-```
+```text
 src/
-├── app/                    # Pages Next.js (App Router)
-│   ├── (dashboard)/       # Groupe de routes pour le dashboard
-│   │   ├── dashboard/     # Page tableau de bord
-│   │   ├── products/      # Gestion des produits
-│   │   ├── categories/    # Gestion des catégories
-│   │   ├── users/         # Gestion des utilisateurs
-│   │   ├── orders/        # Gestion des commandes
-│   │   ├── invoices/      # Gestion des factures
-│   │   ├── messages/      # Gestion des messages
-│   │   └── settings/      # Paramètres
-│   ├── layout.tsx         # Layout racine
-│   └── globals.css        # Styles globaux
-├── components/            # Composants React
-│   ├── layout/           # Composants de layout (Sidebar, Header)
-│   ├── dashboard/        # Composants du dashboard
-│   └── ui/               # Composants UI réutilisables
-├── lib/                  # Utilitaires et helpers
-├── types/                # Types TypeScript
-└── hooks/                # Custom React hooks
+	app/
+		(dashboard)/
+			categories/
+			dashboard/
+			invoices/
+			messages/
+			orders/
+			products/
+			settings/
+			users/
+			layout.tsx
+		globals.css
+		layout.tsx
+		page.tsx
+	components/
+		dashboard/
+			AverageBasketChart.tsx
+			QuickActions.tsx
+			SalesByCategoryChart.tsx
+			SalesHistogram.tsx
+			StatsCards.tsx
+		layout/
+			Header.tsx
+			PageHeader.tsx
+			Sidebar.tsx
+		ui/
+			Badge.tsx
+			DataTable.tsx
+			Modal.tsx
+			Pagination.tsx
+			SearchBar.tsx
+			ToastProvider.tsx
+	lib/
+		adapters/
+			index.ts
+		api/
+			core.ts
+			index.ts
+			types.ts
+			categoriesApi.ts
+			invoicesApi.ts
+			messagesApi.ts
+			ordersApi.ts
+			productsApi.ts
+			usersApi.ts
+		mockData.ts
+		utils.ts
+	types/
+		index.ts
 ```
 
-## 🔑 Fonctionnalités Principales
+## Fonctionnalites
 
-### Tableau de Bord
-- ✅ Indicateurs clés (CA, commandes, alertes, messages)
-- ✅ Graphique camembert (ventes par catégorie)
-- ✅ Histogramme des ventes
-- ✅ Actions rapides
+### Dashboard
 
-### Gestion
-- 📦 Produits (CRUD complet)
-- 📂 Catégories
-- 👥 Utilisateurs
-- 🛒 Commandes
-- 📄 Factures et avoirs
-- 💬 Messages
+- indicateurs cles (CA, commandes, alertes, messages)
+- visualisation des ventes par categorie
+- histogramme des ventes
+- actions rapides
 
-## 🎯 Prochaines Étapes
+### Modules metier
 
-1. Créer les pages de gestion des produits
-2. Implémenter les formulaires CRUD
-3. Connecter à l'API backend
-4. Ajouter l'authentification
-5. Gérer les uploads d'images
-6. Implémenter les filtres et recherche
-7. Ajouter la pagination
+- Produits
+- Categories
+- Utilisateurs
+- Commandes
+- Factures
+- Messages
+- Parametres
 
-## 📝 Notes de Développement
+## Architecture fonctionnelle (front)
 
-- Suivre les principes SOLID
-- Respecter la charte graphique
-- Code propre et documenté
-- Tests unitaires requis
-- Performance < 100ms pour les recherches
+- `app/` : routing et layouts Next.js (App Router)
+- `components/layout/` : structure d'interface (navigation, en-tetes)
+- `components/dashboard/` : widgets metier du tableau de bord
+- `components/ui/` : composants reutilisables transverses
+- `lib/api/` : couche d'acces API par domaine
+- `lib/adapters/` : adaptation/mapping des donnees
+- `lib/mockData.ts` : jeux de donnees de demonstration
+- `types/` : contrats TypeScript partages
+
+## Qualite et conventions
+
+- TypeScript strict et typage explicite des objets metier
+- composants React decouples et reutilisables
+- style unifie via Tailwind et charte Althea Systems
+- separation claire entre presentation, logique d'acces donnees et types
+
+## Roadmap recommandee
+
+1. Brancher les appels API reels sur tous les modules
+2. Ajouter l'authentification et la gestion des roles
+3. Finaliser les parcours CRUD complets (validation + erreurs)
+4. Renforcer la recherche, les filtres et la pagination serveur
+5. Ajouter la couverture de tests (unitaire + integration)
+6. Mettre en place monitoring front et suivi des erreurs
+
+## Documentation complementaire
+
+- `cahier-des-charges-althea-systems.md`
+- `backoffice-althea-systems.md`
+- `audit-conformite-backoffice.md`
+- `STRUCTURE.md`

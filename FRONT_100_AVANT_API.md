@@ -11,6 +11,36 @@ Amener le frontend a un niveau production-ready autonome, avec comportement comp
 - [x] Layout dashboard responsive avec sidebar mobile, header adapte et toasts globaux
 - [x] Validation lint/build verte apres migration
 
+## Recap chiffré (03/04/2026)
+
+### Avancement global
+- Progression globale estimee: **73.5%** (61 items coches / 83 items).
+
+### Avancement par priorite
+| Priorite | Fait | Total | Progression |
+|---|---:|---:|---:|
+| P0 | 18 | 18 | **100%** |
+| P1 | 29 | 30 | **96.7%** |
+| P2 | 13 | 17 | **76.5%** |
+| P3 | 1 | 18 | **5.6%** |
+
+### Avancement par sprint
+| Sprint | Perimetre | Progression |
+|---|---|---:|
+| Sprint A | Items 1 a 4 | **100%** |
+| Sprint B | Items 5, 6, 8, 9 | **100%** |
+| Sprint C | Items 7, 10, 11 | **90.9%** |
+| Sprint D | Items 12, 13, 14, 15 | **76.5%** |
+| Sprint E | Items 16 a 20 | **5.6%** |
+
+### Points restants critiques pour atteindre 100% Front-Ready
+- [ ] 10 - Inbox operable en autonomie complete
+- [ ] 16 - Memoisation filtres lourds + virtualisation + validation dataset massif
+- [ ] 17 - Suite E2E Playwright des parcours critiques
+- [ ] 18 - Tests unitaires utilitaires critiques
+- [ ] 19 - CI Front complete (lint + typecheck + build + e2e smoke)
+- [ ] 20 - Documentation de transition API complete
+
 ## Definition de "100% Front-Ready"
 - Toutes les actions visibles ont un comportement concret (pas de bouton inactif).
 - Tous les formulaires critiques sont valides, persistants localement et testables.
@@ -135,11 +165,11 @@ Amener le frontend a un niveau production-ready autonome, avec comportement comp
 - Audit accessibilite interne valide.
 
 ### 14. Formulaires standards
-- Uniformiser via `react-hook-form + zod`.
-- Composants reutilisables `FormField`, `FormError`, `FormActions`.
+- [x] Uniformiser via `react-hook-form + zod`.
+- [x] Composants reutilisables `FormField`, `FormError`, `FormActions`.
 - Criteres d'acceptation:
-- Validation cohérente sur tous les formulaires.
-- Messages d'erreur homogènes.
+- [x] Validation coherente sur tous les formulaires.
+- [x] Messages d'erreur homogenes.
 
 ### 15. Toasts et confirmations
 - [x] Conserver toasts globaux et harmoniser types/messages.
@@ -153,36 +183,36 @@ Amener le frontend a un niveau production-ready autonome, avec comportement comp
 
 ### 16. Performance front
 - [x] Debounce recherche listes (200-300ms).
-- Memoisation des filtres lourds.
-- Virtualisation de tableaux si volumetrie > 500 lignes.
+- [ ] Memoisation des filtres lourds.
+- [ ] Virtualisation de tableaux si volumetrie > 500 lignes.
 - Criteres d'acceptation:
-- Navigation fluide sur dataset massif simulé.
+- [ ] Navigation fluide sur dataset massif simule.
 
 ### 17. Tests E2E prioritaires (Playwright)
-- Produits: creation, edition, suppression, bulk action.
-- Categories: creation, activation/desactivation, suppression.
-- Commandes: changement statut, preview detail, suppression.
-- Factures: preview/export simulé, statut, suppression + avoir.
-- Messages: lecture, reponse, filtrage.
+- [ ] Produits: creation, edition, suppression, bulk action.
+- [ ] Categories: creation, activation/desactivation, suppression.
+- [ ] Commandes: changement statut, preview detail, suppression.
+- [ ] Factures: preview/export simule, statut, suppression + avoir.
+- [ ] Messages: lecture, reponse, filtrage.
 - Criteres d'acceptation:
-- Suite E2E verte sur parcours critiques.
+- [ ] Suite E2E verte sur parcours critiques.
 
 ### 18. Tests unitaires utilitaires
-- Adapters, validators, helpers date/prix.
+- [ ] Adapters, validators, helpers date/prix.
 - Criteres d'acceptation:
-- Couverture minimum des utilitaires critiques.
+- [ ] Couverture minimum des utilitaires critiques.
 
 ### 19. CI Front
-- Pipeline: lint + typecheck + build + e2e smoke.
+- [ ] Pipeline: lint + typecheck + build + e2e smoke.
 - Criteres d'acceptation:
-- PR bloquee si regression critique.
+- [ ] PR bloquee si regression critique.
 
 ### 20. Documentation de transition API
-- Matrice endpoint attendu par ecran.
-- Payloads de requete/reponse.
-- Mapping erreurs backend -> erreurs UI.
+- [ ] Matrice endpoint attendu par ecran.
+- [ ] Payloads de requete/reponse.
+- [ ] Mapping erreurs backend -> erreurs UI.
 - Criteres d'acceptation:
-- Backend peut brancher sans ambiguite fonctionnelle.
+- [ ] Backend peut brancher sans ambiguite fonctionnelle.
 
 ---
 
@@ -211,15 +241,17 @@ Amener le frontend a un niveau production-ready autonome, avec comportement comp
 ---
 
 ## Checklist Go/No-Go avant API
-- Tous les items P0 et P1 termines.
-- Lint/build verts sur branche principale.
-- E2E critiques verts.
-- Aucun bouton/action sans effet visible.
-- Aucun formulaire critique sans validation.
-- Erreurs utilisateur couvertes et explicites.
-- Documentation de transition API disponible.
+- [ ] Tous les items P0 et P1 termines.
+- [x] Lint/build verts sur branche principale.
+- [ ] E2E critiques verts.
+- [x] Aucun bouton/action sans effet visible.
+- [x] Aucun formulaire critique sans validation.
+- [x] Erreurs utilisateur couvertes et explicites.
+- [ ] Documentation de transition API disponible.
 
 ## Notes d'implementation
 - Favoriser changements incrementaux avec petits PRs.
 - Ne pas multiplier les abstractions sans besoin concret.
 - Prioriser la coherence UX et la testabilite.
+- Progression item 14: formulaires Parametres et Categories migres vers `react-hook-form + zod` avec composants reutilisables `FormField`, `FormError` et `FormActions`.
+- Progression item 14: formulaires Produits, Factures (edition metadata) et Messages (reponse support) migres vers `react-hook-form + zod` avec messages d'erreur homogenes.
