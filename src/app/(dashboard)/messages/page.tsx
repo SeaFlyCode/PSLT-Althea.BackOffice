@@ -12,7 +12,6 @@ import FormField from '@/components/ui/form/FormField'
 import { Message } from '@/types'
 import { formatDateTime } from '@/lib/utils'
 import { ApiError, messagesApi } from '@/lib/api'
-import { mockMessages } from '@/lib/mockData'
 import PageHeader from '@/components/layout/PageHeader'
 
 const replySchema = z.object({
@@ -22,7 +21,7 @@ const replySchema = z.object({
 type ReplyFormValues = z.infer<typeof replySchema>
 
 export default function MessagesPage() {
-  const [messages, setMessages] = useState<Message[]>(mockMessages)
+  const [messages, setMessages] = useState<Message[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')

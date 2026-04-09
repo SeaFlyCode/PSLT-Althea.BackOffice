@@ -11,11 +11,10 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { User } from '@/types'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { ApiError, usersApi } from '@/lib/api'
-import { mockUsers } from '@/lib/mockData'
 import PageHeader from '@/components/layout/PageHeader'
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>(mockUsers)
+  const [users, setUsers] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')

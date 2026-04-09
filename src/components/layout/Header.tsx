@@ -3,6 +3,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, Search, LogOut, Menu } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
+import { useAuthContext } from '@/contexts/AuthContext'
 import {
   categoriesApi,
   invoicesApi,
@@ -11,14 +12,6 @@ import {
   productsApi,
   usersApi,
 } from '@/lib/api'
-import {
-  mockCategories,
-  mockInvoices,
-  mockMessages,
-  mockOrders,
-  mockProducts,
-  mockUsers,
-} from '@/lib/mockData'
 import { Category, Invoice, Message, Order, Product, User } from '@/types'
 
 interface HeaderProps {
@@ -49,6 +42,7 @@ const pageTitles: Record<string, string> = {
 export default function Header({ onOpenSidebar }: HeaderProps) {
   const pathname = usePathname()
   const router = useRouter()
+  const { user, logout } = useAuthContext()
   const currentTitle = pageTitles[pathname] || 'Backoffice'
   const [query, setQuery] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -107,14 +101,6 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
       })
       .catch(() => {
         if (!isMounted) return
-
-        // Fallback immediatement exploitable pour eviter un champ qui mouline sans fin.
-        setProducts(mockProducts)
-        setUsers(mockUsers)
-        setOrders(mockOrders)
-        setInvoices(mockInvoices)
-        setMessages(mockMessages)
-        setCategories(mockCategories)
         setHasLoadedData(true)
       })
       .finally(() => {
@@ -277,6 +263,19 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
     setActiveIndex(-1)
   }
 
+  const handleLogout = () => {
+    logout()
+    router.replace('/login')
+  }
+
+  const userDisplayName = user
+    ? `${user.firstName} ${user.lastName}`.trim()
+    : 'Session active'
+  const userDisplayEmail = user?.email || 'Profil non charge'
+  const userInitials = user
+    ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'AS'
+    : 'AS'
+
   return (
     <header className="sticky top-0 z-30 border-b border-primary/10 bg-shell-surface/85 backdrop-blur-md">
       <div className="flex h-16 items-center justify-between px-4 md:px-6">
@@ -371,8 +370,19 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
             <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-status-warning" />
           </button>
 
+          <div className="hidden items-center gap-3 rounded-xl border border-primary/10 bg-white/70 px-3 py-2 shadow-sm backdrop-blur sm:flex">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
+              {userInitials}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-dark">{userDisplayName}</p>
+              <p className="truncate text-xs text-gray-500">{userDisplayEmail}</p>
+            </div>
+          </div>
+
           <button
             type="button"
+            onClick={handleLogout}
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-gray-600 transition-colors hover:bg-primary-light/70 hover:text-gray-900 md:px-4"
             aria-label="Se deconnecter"
           >

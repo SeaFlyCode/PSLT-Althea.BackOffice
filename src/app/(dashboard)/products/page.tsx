@@ -14,7 +14,6 @@ import Modal from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/ToastProvider'
 import { Category, Product } from '@/types'
 import { categoriesApi, productsApi, ApiError } from '@/lib/api'
-import { mockCategories, mockProducts } from '@/lib/mockData'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import PageHeader from '@/components/layout/PageHeader'
 import FormActions from '@/components/ui/form/FormActions'
@@ -46,8 +45,8 @@ type AddProductFormValues = z.infer<typeof baseProductFormSchema>
 type EditProductFormValues = z.infer<typeof editProductFormSchema>
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState<Product[]>(mockProducts)
-  const [categories, setCategories] = useState<Category[]>(mockCategories)
+  const [products, setProducts] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -108,7 +107,7 @@ export default function ProductsPage() {
 
       try {
         const [loadedProducts, loadedCategories] = await Promise.all([
-          productsApi.list(),
+          productsApi.listBackoffice(),
           categoriesApi.list(),
         ])
 
@@ -123,7 +122,10 @@ export default function ProductsPage() {
         pushToast({
           type: 'error',
           title: 'Chargement produits impossible',
-          message: error instanceof ApiError ? error.message : 'Les donnees locales ont ete ignorees.',
+          message:
+            error instanceof ApiError
+              ? error.message
+              : 'Impossible de charger les produits depuis l\'API pour le moment.',
         })
       } finally {
         if (isMounted) {
@@ -154,7 +156,7 @@ export default function ProductsPage() {
   }
 
   const retryLoadData = () => {
-    void Promise.all([productsApi.list(), categoriesApi.list()]).then(([loadedProducts, loadedCategories]) => {
+    void Promise.all([productsApi.listBackoffice(), categoriesApi.list()]).then(([loadedProducts, loadedCategories]) => {
       setProducts(loadedProducts)
       setCategories(loadedCategories)
       setLoadError('')
@@ -164,7 +166,10 @@ export default function ProductsPage() {
       pushToast({
         type: 'error',
         title: 'Rechargement impossible',
-        message: error instanceof ApiError ? error.message : 'La tentative de rechargement a echoue.',
+        message:
+          error instanceof ApiError
+            ? error.message
+            : 'La tentative de rechargement des produits a echoue. Verifiez l\'API puis reessayez.',
       })
     })
   }

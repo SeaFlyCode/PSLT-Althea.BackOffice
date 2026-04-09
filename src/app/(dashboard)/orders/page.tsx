@@ -11,11 +11,10 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { Order } from '@/types'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { ApiError, ordersApi } from '@/lib/api'
-import { mockOrders } from '@/lib/mockData'
 import PageHeader from '@/components/layout/PageHeader'
 
 export default function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>(mockOrders)
+  const [orders, setOrders] = useState<Order[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')

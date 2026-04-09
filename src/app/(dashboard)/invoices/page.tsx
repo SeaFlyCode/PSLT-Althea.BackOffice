@@ -17,7 +17,6 @@ import FormField from '@/components/ui/form/FormField'
 import { Invoice } from '@/types'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { ApiError, invoicesApi } from '@/lib/api'
-import { mockInvoices } from '@/lib/mockData'
 
 const editInvoiceSchema = z.object({
   invoiceNumber: z.string().trim().min(1, 'Le numero de facture est requis.'),
@@ -442,7 +441,7 @@ function triggerDownload(blob: Blob, fileName: string): void {
 }
 
 export default function InvoicesPage() {
-  const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices)
+  const [invoices, setInvoices] = useState<Invoice[]>([])
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')

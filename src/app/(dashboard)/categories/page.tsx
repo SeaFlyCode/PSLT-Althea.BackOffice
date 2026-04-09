@@ -62,7 +62,7 @@ export default function CategoriesPage() {
   })
 
   const refreshCategories = useCallback(async () => {
-    const items = await categoriesApi.list()
+    const items = await categoriesApi.listAdmin()
     setCategories(items)
     return items
   }, [])

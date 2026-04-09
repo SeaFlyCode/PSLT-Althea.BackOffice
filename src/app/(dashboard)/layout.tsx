@@ -1,16 +1,48 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
 import { ToastProvider } from '@/components/ui/ToastProvider'
+import { useAuthContext } from '@/contexts/AuthContext'
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const router = useRouter()
+  const { user, isAuthenticated, loading, logout } = useAuthContext()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+
+  useEffect(() => {
+    if (loading) {
+      return
+    }
+
+    if (!isAuthenticated) {
+      router.replace('/login')
+      return
+    }
+
+    if (user?.role !== 'admin') {
+      logout()
+      router.replace('/login')
+    }
+  }, [isAuthenticated, loading, logout, router, user?.role])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+        <p className="text-sm text-gray-600">Vérification des accès...</p>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated || user?.role !== 'admin') {
+    return null
+  }
 
   return (
     <ToastProvider>

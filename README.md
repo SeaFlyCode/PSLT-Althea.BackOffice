@@ -130,7 +130,6 @@ src/
 			ordersApi.ts
 			productsApi.ts
 			usersApi.ts
-		mockData.ts
 		utils.ts
 	types/
 		index.ts
@@ -163,7 +162,6 @@ src/
 - `components/ui/` : composants reutilisables transverses
 - `lib/api/` : couche d'acces API par domaine
 - `lib/adapters/` : adaptation/mapping des donnees
-- `lib/mockData.ts` : jeux de donnees de demonstration
 - `types/` : contrats TypeScript partages
 
 ## Qualite et conventions
