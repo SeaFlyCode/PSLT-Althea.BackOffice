@@ -1,4 +1,5 @@
 import axiosInstance from './axiosInstance';
+import axios from 'axios';
 import {
   Product,
   ApiResponse,
@@ -14,6 +15,31 @@ import {
   ProductImageRequest,
   ReorderProductImagesRequest,
 } from './types';
+
+function normalizePaginatedResponse<T>(payload: any): PaginatedResponse<T> {
+  if (Array.isArray(payload?.data) && payload?.meta) {
+    return payload as PaginatedResponse<T>;
+  }
+
+  if (Array.isArray(payload?.data?.data) && payload?.data?.meta) {
+    return payload.data as PaginatedResponse<T>;
+  }
+
+  if (Array.isArray(payload?.data)) {
+    return {
+      success: true,
+      data: payload.data,
+      meta: {
+        total: payload.data.length,
+        page: 1,
+        limit: payload.data.length,
+        totalPages: 1,
+      },
+    } as PaginatedResponse<T>;
+  }
+
+  throw new Error('Format de reponse paginee invalide pour les produits.');
+}
 
 function mapProductToLegacy(product: any): any {
   const category = product.category ?? {
@@ -51,8 +77,9 @@ export const productsApi = {
    * Liste legacy des produits publiés
    */
   async list(): Promise<any[]> {
-    const { data } = await axiosInstance.get<PaginatedResponse<Product>>('/products');
-    return data.data.map(mapProductToLegacy);
+    const { data } = await axiosInstance.get('/products');
+    const normalized = normalizePaginatedResponse<Product>(data);
+    return normalized.data.map(mapProductToLegacy);
   },
 
   /**
@@ -61,16 +88,24 @@ export const productsApi = {
    */
   async listBackoffice(): Promise<any[]> {
     try {
-      const { data } = await axiosInstance.get<PaginatedResponse<Product>>('/products/admin', {
+      const { data } = await axiosInstance.get('/products/admin', {
         params: {
           page: 1,
           limit: 20,
         },
       });
 
-      return data.data.map(mapProductToLegacy);
-    } catch {
-      return this.list();
+      const normalized = normalizePaginatedResponse<Product>(data);
+
+      return normalized.data.map(mapProductToLegacy);
+    } catch (error) {
+      // Le fallback ne s'applique que si la route admin n'existe pas.
+      // En cas de 401/403, on laisse remonter l'erreur pour rendre le problème visible.
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        return this.list();
+      }
+
+      throw error;
     }
   },
 
@@ -90,11 +125,11 @@ export const productsApi = {
     page?: number;
     limit?: number;
   }): Promise<PaginatedResponse<Product>> {
-    const { data } = await axiosInstance.get<PaginatedResponse<Product>>(
+    const { data } = await axiosInstance.get(
       '/products',
       { params }
     );
-    return data;
+    return normalizePaginatedResponse<Product>(data);
   },
 
   /**
@@ -129,11 +164,11 @@ export const productsApi = {
     sortBy?: 'name' | 'priceHt' | 'createdAt';
     sortOrder?: 'asc' | 'desc';
   }): Promise<PaginatedResponse<Product>> {
-    const { data } = await axiosInstance.get<PaginatedResponse<Product>>(
+    const { data } = await axiosInstance.get(
       '/products/admin',
       { params }
     );
-    return data;
+    return normalizePaginatedResponse<Product>(data);
   },
 
   /**

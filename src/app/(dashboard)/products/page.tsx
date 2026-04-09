@@ -106,15 +106,27 @@ export default function ProductsPage() {
       setIsLoading(true)
 
       try {
-        const [loadedProducts, loadedCategories] = await Promise.all([
+        const [productsResult, categoriesResult] = await Promise.allSettled([
           productsApi.listBackoffice(),
           categoriesApi.list(),
         ])
 
+        if (productsResult.status === 'rejected') {
+          throw productsResult.reason
+        }
+
         if (!isMounted) return
 
-        setProducts(loadedProducts)
-        setCategories(loadedCategories)
+        setProducts(productsResult.value)
+        setCategories(categoriesResult.status === 'fulfilled' ? categoriesResult.value : [])
+
+        if (categoriesResult.status === 'rejected') {
+          pushToast({
+            type: 'warning',
+            title: 'Categories indisponibles',
+            message: 'Les produits sont affiches, mais le chargement des categories a echoue.',
+          })
+        }
       } catch (error) {
         if (!isMounted) return
         setLoadError('Le catalogue produit est indisponible.')
@@ -156,22 +168,36 @@ export default function ProductsPage() {
   }
 
   const retryLoadData = () => {
-    void Promise.all([productsApi.listBackoffice(), categoriesApi.list()]).then(([loadedProducts, loadedCategories]) => {
-      setProducts(loadedProducts)
-      setCategories(loadedCategories)
-      setLoadError('')
-      setIsLoading(false)
-    }).catch((error) => {
-      setLoadError('Le catalogue produit est indisponible.')
-      pushToast({
-        type: 'error',
-        title: 'Rechargement impossible',
-        message:
-          error instanceof ApiError
-            ? error.message
-            : 'La tentative de rechargement des produits a echoue. Verifiez l\'API puis reessayez.',
+    void Promise.allSettled([productsApi.listBackoffice(), categoriesApi.list()])
+      .then(([productsResult, categoriesResult]) => {
+        if (productsResult.status === 'rejected') {
+          throw productsResult.reason
+        }
+
+        setProducts(productsResult.value)
+        setCategories(categoriesResult.status === 'fulfilled' ? categoriesResult.value : [])
+        setLoadError('')
+        setIsLoading(false)
+
+        if (categoriesResult.status === 'rejected') {
+          pushToast({
+            type: 'warning',
+            title: 'Categories indisponibles',
+            message: 'Les produits sont affiches, mais le chargement des categories a echoue.',
+          })
+        }
       })
-    })
+      .catch((error) => {
+        setLoadError('Le catalogue produit est indisponible.')
+        pushToast({
+          type: 'error',
+          title: 'Rechargement impossible',
+          message:
+            error instanceof ApiError
+              ? error.message
+              : 'La tentative de rechargement des produits a echoue. Verifiez l\'API puis reessayez.',
+        })
+      })
   }
 
   const buildProductFromForm = (

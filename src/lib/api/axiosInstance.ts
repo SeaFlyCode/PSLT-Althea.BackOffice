@@ -2,6 +2,42 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 
 const API_BASE_URL = 'https://api-pslt.matheovieilleville.fr/api/v1';
 
+const TOKEN_KEYS = {
+  access: ['accessToken', 'althea_access_token'],
+  refresh: ['refreshToken', 'althea_refresh_token'],
+} as const;
+
+function getToken(keys: readonly string[]): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  for (const key of keys) {
+    const value = localStorage.getItem(key);
+    if (value) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function setToken(keys: readonly string[], value: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  keys.forEach((key) => localStorage.setItem(key, value));
+}
+
+function clearToken(keys: readonly string[]): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  keys.forEach((key) => localStorage.removeItem(key));
+}
+
 /**
  * Instance Axios configurée pour l'API Althea Systems
  * - Base URL : https://api-pslt.matheovieilleville.fr/api/v1
@@ -19,12 +55,11 @@ export const axiosInstance: AxiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    if (typeof window !== 'undefined') {
-      const accessToken = localStorage.getItem('accessToken');
-      if (accessToken) {
-        config.headers.Authorization = `Bearer ${accessToken}`;
-      }
+    const accessToken = getToken(TOKEN_KEYS.access);
+    if (accessToken) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
     }
+
     return config;
   },
   (error) => Promise.reject(error)
@@ -46,7 +81,7 @@ axiosInstance.interceptors.response.use(
       originalRequest._retry = true;
 
       if (typeof window !== 'undefined') {
-        const refreshToken = localStorage.getItem('refreshToken');
+        const refreshToken = getToken(TOKEN_KEYS.refresh);
 
         if (refreshToken) {
           try {
@@ -56,8 +91,8 @@ axiosInstance.interceptors.response.use(
             });
 
             // Stocker nouveaux tokens
-            localStorage.setItem('accessToken', data.data.accessToken);
-            localStorage.setItem('refreshToken', data.data.refreshToken);
+            setToken(TOKEN_KEYS.access, data.data.accessToken);
+            setToken(TOKEN_KEYS.refresh, data.data.refreshToken);
 
             // Ajouter nouveau token à la requête originale
             originalRequest.headers.Authorization = `Bearer ${data.data.accessToken}`;
@@ -66,8 +101,8 @@ axiosInstance.interceptors.response.use(
             return axiosInstance(originalRequest);
           } catch (refreshError) {
             // Refresh échoué → logout
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
+            clearToken(TOKEN_KEYS.access);
+            clearToken(TOKEN_KEYS.refresh);
 
             // Rediriger vers /login si on est en client-side
             if (typeof window !== 'undefined') {
@@ -78,7 +113,8 @@ axiosInstance.interceptors.response.use(
           }
         } else {
           // Pas de refreshToken → logout
-          localStorage.removeItem('accessToken');
+          clearToken(TOKEN_KEYS.access);
+          clearToken(TOKEN_KEYS.refresh);
           if (typeof window !== 'undefined') {
             window.location.href = '/login';
           }
