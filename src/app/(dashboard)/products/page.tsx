@@ -1,8 +1,11 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
 import { Plus, Download, Trash2, Edit, Eye } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import DataTable, { Column } from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
 import SearchBar from '@/components/ui/SearchBar'
@@ -14,6 +17,33 @@ import { categoriesApi, productsApi, ApiError } from '@/lib/api'
 import { mockCategories, mockProducts } from '@/lib/mockData'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import PageHeader from '@/components/layout/PageHeader'
+import FormActions from '@/components/ui/form/FormActions'
+import FormField from '@/components/ui/form/FormField'
+
+const baseProductFormSchema = z.object({
+  name: z.string().trim().min(1, 'Le nom du produit est requis.'),
+  description: z.string().trim(),
+  priceHT: z.number().min(0, 'Le prix HT doit etre positif.'),
+  tva: z.number(),
+  categoryId: z.string().trim().min(1, 'La categorie est requise.'),
+  stock: z.number().int().min(0, 'Le stock doit etre superieur ou egal a 0.'),
+  imageUrl: z.union([z.string().trim().url('URL image invalide.'), z.literal('')]),
+}).superRefine((values, context) => {
+  if (![20, 10, 5.5, 0].includes(values.tva)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['tva'],
+      message: 'TVA non supportee.',
+    })
+  }
+})
+
+const editProductFormSchema = baseProductFormSchema.extend({
+  status: z.enum(['published', 'draft']),
+})
+
+type AddProductFormValues = z.infer<typeof baseProductFormSchema>
+type EditProductFormValues = z.infer<typeof editProductFormSchema>
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>(mockProducts)
@@ -35,22 +65,39 @@ export default function ProductsPage() {
   const [filterCategory, setFilterCategory] = useState<string>('all')
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [filterStock, setFilterStock] = useState<string>('all')
-  const [newProductName, setNewProductName] = useState('')
-  const [newProductDescription, setNewProductDescription] = useState('')
-  const [newProductPriceHT, setNewProductPriceHT] = useState('')
-  const [newProductTva, setNewProductTva] = useState('20')
-  const [newProductCategoryId, setNewProductCategoryId] = useState('')
-  const [newProductStock, setNewProductStock] = useState('0')
-  const [newProductImageUrl, setNewProductImageUrl] = useState('')
-  const [editProductName, setEditProductName] = useState('')
-  const [editProductDescription, setEditProductDescription] = useState('')
-  const [editProductPriceHT, setEditProductPriceHT] = useState('')
-  const [editProductTva, setEditProductTva] = useState('20')
-  const [editProductCategoryId, setEditProductCategoryId] = useState('')
-  const [editProductStock, setEditProductStock] = useState('0')
-  const [editProductStatus, setEditProductStatus] = useState<Product['status']>('draft')
-  const [editProductImageUrl, setEditProductImageUrl] = useState('')
   const { pushToast } = useToast()
+
+  const addProductForm = useForm<AddProductFormValues>({
+    resolver: zodResolver(baseProductFormSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      priceHT: 0,
+      tva: 20,
+      categoryId: '',
+      stock: 0,
+      imageUrl: '',
+    },
+  })
+
+  const editProductForm = useForm<EditProductFormValues>({
+    resolver: zodResolver(editProductFormSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      priceHT: 0,
+      tva: 20,
+      categoryId: '',
+      stock: 0,
+      status: 'draft',
+      imageUrl: '',
+    },
+  })
+
+  const addImagePreview = addProductForm.watch('imageUrl')
+  const addNamePreview = addProductForm.watch('name')
+  const editImagePreview = editProductForm.watch('imageUrl')
+  const editNamePreview = editProductForm.watch('name')
 
   useEffect(() => {
     let isMounted = true
@@ -307,31 +354,35 @@ export default function ProductsPage() {
 
   const openEditProduct = (product: Product) => {
     setEditingProduct(product)
-    setEditProductName(product.name)
-    setEditProductDescription(product.description)
-    setEditProductPriceHT(product.priceHT.toFixed(2))
-    setEditProductTva(String(product.tva))
-    setEditProductCategoryId(product.category.id)
-    setEditProductStock(String(product.stock))
-    setEditProductStatus(product.status)
-    setEditProductImageUrl(product.images[0] ?? '')
+    editProductForm.reset({
+      name: product.name,
+      description: product.description,
+      priceHT: product.priceHT,
+      tva: product.tva,
+      categoryId: product.category.id,
+      stock: product.stock,
+      status: product.status,
+      imageUrl: product.images[0] ?? '',
+    })
     setIsEditModalOpen(true)
   }
 
-  const handleAddProduct = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
+  const handleAddProduct = addProductForm.handleSubmit(async (values) => {
     const newProduct = buildProductFromForm(`prod-${Date.now()}`, null, {
-      name: newProductName,
-      description: newProductDescription,
-      priceHT: newProductPriceHT,
-      tva: newProductTva,
-      categoryId: newProductCategoryId,
-      stock: newProductStock,
-      imageUrl: newProductImageUrl,
+      name: values.name,
+      description: values.description,
+      priceHT: String(values.priceHT),
+      tva: String(values.tva),
+      categoryId: values.categoryId,
+      stock: String(values.stock),
+      imageUrl: values.imageUrl,
     })
 
     if (!newProduct) {
+      addProductForm.setError('categoryId', {
+        type: 'manual',
+        message: 'La categorie selectionnee est introuvable.',
+      })
       pushToast({
         type: 'error',
         title: 'Formulaire incomplet',
@@ -342,38 +393,34 @@ export default function ProductsPage() {
 
     await persistProducts([newProduct, ...products])
     setIsAddModalOpen(false)
-    setNewProductName('')
-    setNewProductDescription('')
-    setNewProductPriceHT('')
-    setNewProductTva('20')
-    setNewProductCategoryId('')
-    setNewProductStock('0')
-    setNewProductImageUrl('')
+    addProductForm.reset()
 
     pushToast({
       type: 'success',
       title: 'Produit ajoute',
       message: `${newProduct.name} a ete cree en brouillon.`,
     })
-  }
+  })
 
-  const handleUpdateProduct = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
+  const handleUpdateProduct = editProductForm.handleSubmit(async (values) => {
     if (!editingProduct) return
 
     const updatedProduct = buildProductFromForm(editingProduct.id, editingProduct, {
-      name: editProductName,
-      description: editProductDescription,
-      priceHT: editProductPriceHT,
-      tva: editProductTva,
-      categoryId: editProductCategoryId,
-      stock: editProductStock,
-      status: editProductStatus,
-      imageUrl: editProductImageUrl,
+      name: values.name,
+      description: values.description,
+      priceHT: String(values.priceHT),
+      tva: String(values.tva),
+      categoryId: values.categoryId,
+      stock: String(values.stock),
+      status: values.status,
+      imageUrl: values.imageUrl,
     })
 
     if (!updatedProduct) {
+      editProductForm.setError('categoryId', {
+        type: 'manual',
+        message: 'La categorie selectionnee est introuvable.',
+      })
       pushToast({
         type: 'error',
         title: 'Formulaire incomplet',
@@ -389,13 +436,14 @@ export default function ProductsPage() {
     await persistProducts(nextProducts)
     setIsEditModalOpen(false)
     setEditingProduct(null)
+    editProductForm.reset()
 
     pushToast({
       type: 'success',
       title: 'Produit mis a jour',
       message: `${updatedProduct.name} a ete enregistre.`,
     })
-  }
+  })
 
   const handleBulkExport = () => {
     if (selectedProducts.length === 0) return
@@ -809,45 +857,42 @@ export default function ProductsPage() {
         onClose={() => {
           setIsEditModalOpen(false)
           setEditingProduct(null)
+          editProductForm.reset()
         }}
         title="Modifier le produit"
         size="lg"
       >
         <form className="space-y-4" onSubmit={handleUpdateProduct}>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Nom du produit</label>
+          <FormField label="Nom du produit" htmlFor="edit-product-name" error={editProductForm.formState.errors.name?.message}>
             <input
+              id="edit-product-name"
               type="text"
-              value={editProductName}
-              onChange={(event) => setEditProductName(event.target.value)}
+              {...editProductForm.register('name')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Description</label>
+          </FormField>
+          <FormField label="Description" htmlFor="edit-product-description" error={editProductForm.formState.errors.description?.message}>
             <textarea
+              id="edit-product-description"
               rows={3}
-              value={editProductDescription}
-              onChange={(event) => setEditProductDescription(event.target.value)}
+              {...editProductForm.register('description')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Prix HT</label>
+            <FormField label="Prix HT" htmlFor="edit-product-price" error={editProductForm.formState.errors.priceHT?.message}>
               <input
+                id="edit-product-price"
                 type="number"
                 step="0.01"
-                value={editProductPriceHT}
-                onChange={(event) => setEditProductPriceHT(event.target.value)}
+                {...editProductForm.register('priceHT', { valueAsNumber: true })}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">TVA (%)</label>
+            </FormField>
+            <FormField label="TVA (%)" htmlFor="edit-product-tva" error={editProductForm.formState.errors.tva?.message}>
               <select
-                value={editProductTva}
-                onChange={(event) => setEditProductTva(event.target.value)}
+                id="edit-product-tva"
+                {...editProductForm.register('tva', { valueAsNumber: true })}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="20">20%</option>
@@ -855,14 +900,13 @@ export default function ProductsPage() {
                 <option value="5.5">5.5%</option>
                 <option value="0">0%</option>
               </select>
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Catégorie</label>
+            <FormField label="Categorie" htmlFor="edit-product-category" error={editProductForm.formState.errors.categoryId?.message}>
               <select
-                value={editProductCategoryId}
-                onChange={(event) => setEditProductCategoryId(event.target.value)}
+                id="edit-product-category"
+                {...editProductForm.register('categoryId')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 {categories.map((category) => (
@@ -871,48 +915,45 @@ export default function ProductsPage() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Stock</label>
+            </FormField>
+            <FormField label="Stock" htmlFor="edit-product-stock" error={editProductForm.formState.errors.stock?.message}>
               <input
+                id="edit-product-stock"
                 type="number"
-                value={editProductStock}
-                onChange={(event) => setEditProductStock(event.target.value)}
+                {...editProductForm.register('stock', { valueAsNumber: true })}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Statut</label>
+            <FormField label="Statut" htmlFor="edit-product-status" error={editProductForm.formState.errors.status?.message}>
               <select
-                value={editProductStatus}
-                onChange={(event) => setEditProductStatus(event.target.value as Product['status'])}
+                id="edit-product-status"
+                {...editProductForm.register('status')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="published">Publié</option>
                 <option value="draft">Brouillon</option>
               </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">URL image locale</label>
+            </FormField>
+            <FormField label="URL image locale" htmlFor="edit-product-image" error={editProductForm.formState.errors.imageUrl?.message}>
               <input
+                id="edit-product-image"
                 type="url"
-                value={editProductImageUrl}
-                onChange={(event) => setEditProductImageUrl(event.target.value)}
+                {...editProductForm.register('imageUrl')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="https://..."
               />
-            </div>
+            </FormField>
           </div>
           <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
             <p className="mb-3 text-sm font-medium text-gray-700">Aperçu image simulé</p>
             <div className="flex items-center gap-4">
               <div className="h-24 w-24 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
-                {editProductImageUrl.trim() ? (
+                {editImagePreview?.trim() ? (
                   <Image
-                    src={editProductImageUrl.trim()}
-                    alt={editProductName || 'Apercu produit'}
+                    src={editImagePreview.trim()}
+                    alt={editNamePreview || 'Apercu produit'}
                     width={96}
                     height={96}
                     className="h-full w-full object-cover"
@@ -929,76 +970,68 @@ export default function ProductsPage() {
               </div>
             </div>
           </div>
-          <div className="flex justify-end gap-3 pt-2">
+          <FormActions className="pt-2">
             <button
               type="button"
               onClick={() => {
                 setIsEditModalOpen(false)
                 setEditingProduct(null)
+                editProductForm.reset()
               }}
               className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
             >
               Annuler
             </button>
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary" disabled={editProductForm.formState.isSubmitting}>
               Enregistrer les modifications
             </button>
-          </div>
+          </FormActions>
         </form>
       </Modal>
 
       <Modal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        onClose={() => {
+          setIsAddModalOpen(false)
+          addProductForm.reset()
+        }}
         title="Ajouter un produit"
         size="lg"
       >
         <form className="space-y-4" onSubmit={handleAddProduct}>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Nom du produit
-            </label>
+          <FormField label="Nom du produit" htmlFor="add-product-name" error={addProductForm.formState.errors.name?.message}>
             <input
+              id="add-product-name"
               type="text"
-              value={newProductName}
-              onChange={(event) => setNewProductName(event.target.value)}
+              {...addProductForm.register('name')}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Ex: Stéthoscope Littmann"
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Description
-            </label>
+          </FormField>
+          <FormField label="Description" htmlFor="add-product-description" error={addProductForm.formState.errors.description?.message}>
             <textarea
+              id="add-product-description"
               rows={3}
-              value={newProductDescription}
-              onChange={(event) => setNewProductDescription(event.target.value)}
+              {...addProductForm.register('description')}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Description détaillée du produit..."
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Prix HT
-              </label>
+            <FormField label="Prix HT" htmlFor="add-product-price" error={addProductForm.formState.errors.priceHT?.message}>
               <input
+                id="add-product-price"
                 type="number"
                 step="0.01"
-                value={newProductPriceHT}
-                onChange={(event) => setNewProductPriceHT(event.target.value)}
+                {...addProductForm.register('priceHT', { valueAsNumber: true })}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="0.00"
               />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                TVA (%)
-              </label>
+            </FormField>
+            <FormField label="TVA (%)" htmlFor="add-product-tva" error={addProductForm.formState.errors.tva?.message}>
               <select
-                value={newProductTva}
-                onChange={(event) => setNewProductTva(event.target.value)}
+                id="add-product-tva"
+                {...addProductForm.register('tva', { valueAsNumber: true })}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="20">20%</option>
@@ -1006,16 +1039,13 @@ export default function ProductsPage() {
                 <option value="5.5">5.5%</option>
                 <option value="0">0%</option>
               </select>
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Catégorie
-              </label>
+            <FormField label="Categorie" htmlFor="add-product-category" error={addProductForm.formState.errors.categoryId?.message}>
               <select
-                value={newProductCategoryId}
-                onChange={(event) => setNewProductCategoryId(event.target.value)}
+                id="add-product-category"
+                {...addProductForm.register('categoryId')}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">Sélectionner une catégorie</option>
@@ -1023,38 +1053,34 @@ export default function ProductsPage() {
                   <option key={category.id} value={category.id}>{category.name}</option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Stock
-              </label>
+            </FormField>
+            <FormField label="Stock" htmlFor="add-product-stock" error={addProductForm.formState.errors.stock?.message}>
               <input
+                id="add-product-stock"
                 type="number"
-                value={newProductStock}
-                onChange={(event) => setNewProductStock(event.target.value)}
+                {...addProductForm.register('stock', { valueAsNumber: true })}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                 placeholder="0"
               />
-            </div>
+            </FormField>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">URL image locale</label>
+          <FormField label="URL image locale" htmlFor="add-product-image" error={addProductForm.formState.errors.imageUrl?.message}>
             <input
+              id="add-product-image"
               type="url"
-              value={newProductImageUrl}
-              onChange={(event) => setNewProductImageUrl(event.target.value)}
+              {...addProductForm.register('imageUrl')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="https://..."
             />
-          </div>
+          </FormField>
           <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
             <p className="mb-3 text-sm font-medium text-gray-700">Aperçu image simulé</p>
             <div className="flex items-center gap-4">
               <div className="h-24 w-24 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
-                {newProductImageUrl.trim() ? (
+                {addImagePreview?.trim() ? (
                   <Image
-                    src={newProductImageUrl.trim()}
-                    alt={newProductName || 'Apercu nouveau produit'}
+                    src={addImagePreview.trim()}
+                    alt={addNamePreview || 'Apercu nouveau produit'}
                     width={96}
                     height={96}
                     className="h-full w-full object-cover"
@@ -1071,18 +1097,21 @@ export default function ProductsPage() {
               </div>
             </div>
           </div>
-          <div className="flex justify-end gap-3 pt-4">
+          <FormActions className="pt-4">
             <button
               type="button"
-              onClick={() => setIsAddModalOpen(false)}
+              onClick={() => {
+                setIsAddModalOpen(false)
+                addProductForm.reset()
+              }}
               className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               Annuler
             </button>
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary" disabled={addProductForm.formState.isSubmitting}>
               Ajouter le produit
             </button>
-          </div>
+          </FormActions>
         </form>
       </Modal>
     </div>

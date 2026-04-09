@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Mail, Edit, Trash2 } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import psltLogo from '../../../../AltheaLogo.png'
 import DataTable, { Column } from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
@@ -9,10 +12,24 @@ import SearchBar from '@/components/ui/SearchBar'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/ToastProvider'
+import FormActions from '@/components/ui/form/FormActions'
+import FormField from '@/components/ui/form/FormField'
 import { Invoice } from '@/types'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { ApiError, invoicesApi } from '@/lib/api'
 import { mockInvoices } from '@/lib/mockData'
+
+const editInvoiceSchema = z.object({
+  invoiceNumber: z.string().trim().min(1, 'Le numero de facture est requis.'),
+  amount: z.number().min(0.01, 'Le montant doit etre superieur a 0.'),
+  createdAt: z.string().trim().min(1, 'La date d\'emission est requise.').refine(
+    (value) => !Number.isNaN(new Date(value).getTime()),
+    'Date d\'emission invalide.',
+  ),
+  status: z.enum(['paid', 'pending', 'cancelled']),
+})
+
+type EditInvoiceFormValues = z.infer<typeof editInvoiceSchema>
 
 interface CreditNote {
   id: string
@@ -440,11 +457,17 @@ export default function InvoicesPage() {
   const [previewPdfUrl, setPreviewPdfUrl] = useState('')
   const [invoiceToEdit, setInvoiceToEdit] = useState<Invoice | null>(null)
   const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null)
-  const [editInvoiceNumber, setEditInvoiceNumber] = useState('')
-  const [editInvoiceAmount, setEditInvoiceAmount] = useState('')
-  const [editInvoiceCreatedAt, setEditInvoiceCreatedAt] = useState('')
-  const [editInvoiceStatus, setEditInvoiceStatus] = useState<Invoice['status']>('paid')
   const { pushToast } = useToast()
+
+  const editInvoiceForm = useForm<EditInvoiceFormValues>({
+    resolver: zodResolver(editInvoiceSchema),
+    defaultValues: {
+      invoiceNumber: '',
+      amount: 0,
+      createdAt: '',
+      status: 'paid',
+    },
+  })
 
   useEffect(() => {
     let isMounted = true
@@ -570,10 +593,12 @@ export default function InvoicesPage() {
 
   const openEditInvoice = (invoice: Invoice) => {
     setInvoiceToEdit(invoice)
-    setEditInvoiceNumber(invoice.invoiceNumber)
-    setEditInvoiceAmount(invoice.amount.toFixed(2))
-    setEditInvoiceCreatedAt(invoice.createdAt.toISOString().slice(0, 10))
-    setEditInvoiceStatus(invoice.status)
+    editInvoiceForm.reset({
+      invoiceNumber: invoice.invoiceNumber,
+      amount: invoice.amount,
+      createdAt: invoice.createdAt.toISOString().slice(0, 10),
+      status: invoice.status,
+    })
   }
 
   const updateInvoiceStatus = async (invoiceId: string, nextStatus: Invoice['status']) => {
@@ -598,47 +623,38 @@ export default function InvoicesPage() {
     })
   }
 
-  const handleSaveInvoiceMetadata = async () => {
+  const handleSaveInvoiceMetadata = editInvoiceForm.handleSubmit(async (values) => {
     if (!invoiceToEdit) return
 
-    const amount = Number(editInvoiceAmount)
-    const createdAt = new Date(editInvoiceCreatedAt)
-
-    if (!editInvoiceNumber.trim() || Number.isNaN(amount) || Number.isNaN(createdAt.getTime())) {
-      pushToast({
-        type: 'error',
-        title: 'Formulaire incomplet',
-        message: 'Merci de renseigner le numero, le montant et la date.',
-      })
-      return
-    }
+    const createdAt = new Date(values.createdAt)
 
     const nextInvoices: Invoice[] = invoices.map((invoice) =>
       invoice.id === invoiceToEdit.id
         ? {
             ...invoice,
-            invoiceNumber: editInvoiceNumber.trim(),
-            amount,
+            invoiceNumber: values.invoiceNumber.trim(),
+            amount: values.amount,
             createdAt,
-            status: editInvoiceStatus,
+            status: values.status,
           }
         : invoice
     )
 
     await persistInvoices(nextInvoices)
 
-    if (editInvoiceStatus === 'cancelled' && invoiceToEdit.status !== 'cancelled') {
+    if (values.status === 'cancelled' && invoiceToEdit.status !== 'cancelled') {
       createCreditNoteFromInvoice(invoiceToEdit, 'Facture annulee depuis la fiche metadonnees')
     }
 
     setInvoiceToEdit(null)
+    editInvoiceForm.reset()
 
     pushToast({
       type: 'success',
       title: 'Facture mise a jour',
       message: 'Les metadonnees ont ete enregistrees localement.',
     })
-  }
+  })
 
   const removeInvoice = async () => {
     if (!invoiceToDelete) return
@@ -1020,76 +1036,94 @@ export default function InvoicesPage() {
 
           <Modal
             isOpen={!!invoiceToEdit}
-            onClose={() => setInvoiceToEdit(null)}
+            onClose={() => {
+              setInvoiceToEdit(null)
+              editInvoiceForm.reset()
+            }}
             title="Modifier la facture"
             size="lg"
           >
             {invoiceToEdit && (
-              <div className="space-y-4">
+              <form className="space-y-4" onSubmit={handleSaveInvoiceMetadata}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Numero facture</label>
+                  <FormField
+                    label="Numero facture"
+                    error={editInvoiceForm.formState.errors.invoiceNumber?.message}
+                    htmlFor="editInvoiceNumber"
+                  >
                     <input
+                      id="editInvoiceNumber"
                       type="text"
-                      value={editInvoiceNumber}
-                      onChange={(event) => setEditInvoiceNumber(event.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      {...editInvoiceForm.register('invoiceNumber')}
+                      className="input-base"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Montant TTC</label>
+                  </FormField>
+                  <FormField
+                    label="Montant TTC"
+                    error={editInvoiceForm.formState.errors.amount?.message}
+                    htmlFor="editInvoiceAmount"
+                  >
                     <input
+                      id="editInvoiceAmount"
                       type="number"
                       step="0.01"
-                      value={editInvoiceAmount}
-                      onChange={(event) => setEditInvoiceAmount(event.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      {...editInvoiceForm.register('amount', { valueAsNumber: true })}
+                      className="input-base"
                     />
-                  </div>
+                  </FormField>
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Date emission</label>
+                  <FormField
+                    label="Date emission"
+                    error={editInvoiceForm.formState.errors.createdAt?.message}
+                    htmlFor="editInvoiceCreatedAt"
+                  >
                     <input
+                      id="editInvoiceCreatedAt"
                       type="date"
-                      value={editInvoiceCreatedAt}
-                      onChange={(event) => setEditInvoiceCreatedAt(event.target.value)}
-                      className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      {...editInvoiceForm.register('createdAt')}
+                      className="input-base"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Statut</label>
+                  </FormField>
+                  <FormField
+                    label="Statut"
+                    error={editInvoiceForm.formState.errors.status?.message}
+                    htmlFor="editInvoiceStatus"
+                  >
                     <select
-                      value={editInvoiceStatus}
-                      onChange={(event) => setEditInvoiceStatus(event.target.value as Invoice['status'])}
-                      className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      id="editInvoiceStatus"
+                      {...editInvoiceForm.register('status')}
+                      className="input-base"
                     >
                       <option value="paid">Payee</option>
                       <option value="pending">En attente</option>
                       <option value="cancelled">Annulee</option>
                     </select>
-                  </div>
+                  </FormField>
                 </div>
                 <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-xs text-gray-600">
                   Toute annulation depuis ce formulaire generera un avoir simulé dans l’onglet dedicacé.
                 </div>
-                <div className="flex justify-end gap-3">
+                <FormActions>
                   <button
                     type="button"
-                    onClick={() => setInvoiceToEdit(null)}
+                    onClick={() => {
+                      setInvoiceToEdit(null)
+                      editInvoiceForm.reset()
+                    }}
                     className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
                   >
                     Annuler
                   </button>
                   <button
-                    type="button"
-                    onClick={handleSaveInvoiceMetadata}
-                    className="btn-primary"
+                    type="submit"
+                    disabled={editInvoiceForm.formState.isSubmitting}
+                    className="btn-primary disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Enregistrer
+                    {editInvoiceForm.formState.isSubmitting ? 'Enregistrement...' : 'Enregistrer'}
                   </button>
-                </div>
-              </div>
+                </FormActions>
+              </form>
             )}
           </Modal>
 

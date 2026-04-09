@@ -1,29 +1,36 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, RefreshCcw, Shield, Bell, Building2, Clock3 } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useToast } from '@/components/ui/ToastProvider'
 import PageHeader from '@/components/layout/PageHeader'
+import FormActions from '@/components/ui/form/FormActions'
+import FormField from '@/components/ui/form/FormField'
 
 type CurrencyCode = 'EUR' | 'USD' | 'GBP'
 
-interface SettingsForm {
-  companyName: string
-  supportEmail: string
-  phone: string
-  currency: CurrencyCode
-  address: string
-  notifications: {
-    stockAlerts: boolean
-    orderAlerts: boolean
-    supportAlerts: boolean
-  }
-  security: {
-    twoFactorRequired: boolean
-    loginAlerts: boolean
-    autoLogout: boolean
-  }
-}
+const settingsSchema = z.object({
+  companyName: z.string().trim().min(1, 'Le nom de la societe est requis.'),
+  supportEmail: z.string().trim().email('Adresse email valide requise.'),
+  phone: z.string().trim().min(1, 'Le telephone est requis.'),
+  currency: z.enum(['EUR', 'USD', 'GBP']),
+  address: z.string().trim().min(1, 'L adresse est requise.'),
+  notifications: z.object({
+    stockAlerts: z.boolean(),
+    orderAlerts: z.boolean(),
+    supportAlerts: z.boolean(),
+  }),
+  security: z.object({
+    twoFactorRequired: z.boolean(),
+    loginAlerts: z.boolean(),
+    autoLogout: z.boolean(),
+  }),
+})
+
+type SettingsForm = z.infer<typeof settingsSchema>
 
 interface SettingsEnvelope {
   schemaVersion: number
@@ -57,8 +64,6 @@ const currencyOptions: Array<{ value: CurrencyCode; label: string }> = [
   { value: 'USD', label: 'USD ($)' },
   { value: 'GBP', label: 'GBP (£)' },
 ]
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function cloneDefaultSettings(): SettingsForm {
   return {
@@ -114,68 +119,25 @@ function formatSavedAt(value: string | null): string {
 }
 
 export default function SettingsPage() {
-  const [form, setForm] = useState<SettingsForm>(cloneDefaultSettings())
-  const [initialForm, setInitialForm] = useState<SettingsForm>(cloneDefaultSettings())
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
-  const [errors, setErrors] = useState<Partial<Record<'companyName' | 'supportEmail' | 'phone' | 'address', string>>>({})
   const { pushToast } = useToast()
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isDirty, isSubmitting },
+  } = useForm<SettingsForm>({
+    resolver: zodResolver(settingsSchema),
+    defaultValues: cloneDefaultSettings(),
+    mode: 'onSubmit',
+  })
 
   useEffect(() => {
     const initial = loadSettings()
-    setForm(initial.values)
-    setInitialForm(initial.values)
+    reset(initial.values)
     setUpdatedAt(initial.updatedAt)
-  }, [])
-
-  const hasDirtyChanges = useMemo(() => {
-    return JSON.stringify(form) !== JSON.stringify(initialForm)
-  }, [form, initialForm])
-
-  const updateCompanyField = (field: keyof Omit<SettingsForm, 'notifications' | 'security'>, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value } as SettingsForm))
-  }
-
-  const updateNotificationField = (field: keyof SettingsForm['notifications'], value: boolean) => {
-    setForm((prev) => ({
-      ...prev,
-      notifications: {
-        ...prev.notifications,
-        [field]: value,
-      },
-    }))
-  }
-
-  const updateSecurityField = (field: keyof SettingsForm['security'], value: boolean) => {
-    setForm((prev) => ({
-      ...prev,
-      security: {
-        ...prev.security,
-        [field]: value,
-      },
-    }))
-  }
-
-  const validate = () => {
-    const nextErrors: Partial<Record<'companyName' | 'supportEmail' | 'phone' | 'address', string>> = {}
-
-    if (!form.companyName.trim()) {
-      nextErrors.companyName = 'Le nom de la societe est requis.'
-    }
-
-    if (!form.supportEmail.trim() || !emailPattern.test(form.supportEmail.trim())) {
-      nextErrors.supportEmail = 'Adresse email valide requise.'
-    }
-
-    if (!form.phone.trim()) {
-      nextErrors.phone = 'Le telephone est requis.'
-    }
-
-    if (!form.address.trim()) {
-      nextErrors.address = 'L adresse est requise.'
-    }
-
-    return nextErrors
-  }
+  }, [reset])
 
   const persist = (nextValues: SettingsForm) => {
     const envelope: SettingsEnvelope = {
@@ -185,38 +147,31 @@ export default function SettingsPage() {
     }
 
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope))
-    setInitialForm(nextValues)
     setUpdatedAt(envelope.updatedAt)
   }
 
-  const handleSave = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    const nextErrors = validate()
-    setErrors(nextErrors)
-
-    if (Object.keys(nextErrors).length > 0) {
+  const handleSave = (values: SettingsForm) => {
+    try {
+      persist(values)
+      reset(values)
+      pushToast({
+        type: 'success',
+        title: 'Parametres enregistres',
+        message: 'La configuration locale a ete sauvegardee.',
+      })
+    } catch {
       pushToast({
         type: 'error',
-        title: 'Parametres invalides',
-        message: 'Corrigez les champs obligatoires avant d enregistrer.',
+        title: 'Sauvegarde impossible',
+        message: 'La configuration locale n a pas pu etre enregistree.',
       })
-      return
     }
-
-    persist(form)
-    pushToast({
-      type: 'success',
-      title: 'Parametres enregistres',
-      message: 'La configuration locale a ete sauvegardee.',
-    })
   }
 
   const handleReset = () => {
     const nextValues = cloneDefaultSettings()
-    setForm(nextValues)
-    setErrors({})
     persist(nextValues)
+    reset(nextValues)
 
     pushToast({
       type: 'info',
@@ -226,7 +181,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <form className="space-y-6" onSubmit={handleSave}>
+    <form className="space-y-6" onSubmit={handleSubmit(handleSave)}>
       <PageHeader
         eyebrow="Configuration"
         title="Paramètres"
@@ -237,7 +192,7 @@ export default function SettingsPage() {
               <Clock3 className="h-4 w-4 text-primary" />
               Derniere sauvegarde: {formatSavedAt(updatedAt)}
             </span>
-            {hasDirtyChanges && (
+            {isDirty && (
               <span className="inline-flex items-center gap-2 rounded-full bg-primary-light px-3 py-1 text-primary">
                 <CheckCircle2 className="h-4 w-4" />
                 En cours de modification
@@ -258,63 +213,52 @@ export default function SettingsPage() {
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label htmlFor="company-name" className="mb-1 block text-sm font-medium text-gray-700">Nom de la societe</label>
+            <FormField
+              label="Nom de la societe"
+              htmlFor="company-name"
+              error={errors.companyName?.message}
+            >
               <input
                 id="company-name"
                 type="text"
-                value={form.companyName}
-                onChange={(event) => updateCompanyField('companyName', event.target.value)}
                 aria-invalid={Boolean(errors.companyName)}
                 aria-describedby={errors.companyName ? 'company-name-error' : undefined}
+                {...register('companyName')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              {errors.companyName && (
-                <p id="company-name-error" className="mt-1 text-xs text-status-error" role="alert" aria-live="assertive">
-                  {errors.companyName}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="support-email" className="mb-1 block text-sm font-medium text-gray-700">Email support</label>
+            </FormField>
+            <FormField
+              label="Email support"
+              htmlFor="support-email"
+              error={errors.supportEmail?.message}
+            >
               <input
                 id="support-email"
                 type="email"
-                value={form.supportEmail}
-                onChange={(event) => updateCompanyField('supportEmail', event.target.value)}
                 aria-invalid={Boolean(errors.supportEmail)}
                 aria-describedby={errors.supportEmail ? 'support-email-error' : undefined}
+                {...register('supportEmail')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              {errors.supportEmail && (
-                <p id="support-email-error" className="mt-1 text-xs text-status-error" role="alert" aria-live="assertive">
-                  {errors.supportEmail}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="support-phone" className="mb-1 block text-sm font-medium text-gray-700">Telephone</label>
+            </FormField>
+            <FormField
+              label="Telephone"
+              htmlFor="support-phone"
+              error={errors.phone?.message}
+            >
               <input
                 id="support-phone"
                 type="tel"
-                value={form.phone}
-                onChange={(event) => updateCompanyField('phone', event.target.value)}
                 aria-invalid={Boolean(errors.phone)}
                 aria-describedby={errors.phone ? 'support-phone-error' : undefined}
+                {...register('phone')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              {errors.phone && (
-                <p id="support-phone-error" className="mt-1 text-xs text-status-error" role="alert" aria-live="assertive">
-                  {errors.phone}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="company-currency" className="mb-1 block text-sm font-medium text-gray-700">Devise</label>
+            </FormField>
+            <FormField label="Devise" htmlFor="company-currency">
               <select
                 id="company-currency"
-                value={form.currency}
-                onChange={(event) => updateCompanyField('currency', event.target.value as CurrencyCode)}
+                {...register('currency')}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 {currencyOptions.map((option) => (
@@ -323,25 +267,24 @@ export default function SettingsPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </FormField>
           </div>
 
           <div className="mt-4">
-            <label htmlFor="company-address" className="mb-1 block text-sm font-medium text-gray-700">Adresse</label>
+            <FormField
+              label="Adresse"
+              htmlFor="company-address"
+              error={errors.address?.message}
+            >
             <textarea
               id="company-address"
               rows={3}
-              value={form.address}
-              onChange={(event) => updateCompanyField('address', event.target.value)}
               aria-invalid={Boolean(errors.address)}
               aria-describedby={errors.address ? 'company-address-error' : undefined}
+              {...register('address')}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.address && (
-              <p id="company-address-error" className="mt-1 text-xs text-status-error" role="alert" aria-live="assertive">
-                {errors.address}
-              </p>
-            )}
+            </FormField>
           </div>
         </section>
 
@@ -358,8 +301,7 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                checked={form.notifications.stockAlerts}
-                onChange={(event) => updateNotificationField('stockAlerts', event.target.checked)}
+                {...register('notifications.stockAlerts')}
                 className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
               />
               <span>
@@ -370,8 +312,7 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                checked={form.notifications.orderAlerts}
-                onChange={(event) => updateNotificationField('orderAlerts', event.target.checked)}
+                {...register('notifications.orderAlerts')}
                 className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
               />
               <span>
@@ -382,8 +323,7 @@ export default function SettingsPage() {
             <label className="flex items-start gap-3">
               <input
                 type="checkbox"
-                checked={form.notifications.supportAlerts}
-                onChange={(event) => updateNotificationField('supportAlerts', event.target.checked)}
+                {...register('notifications.supportAlerts')}
                 className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
               />
               <span>
@@ -408,8 +348,7 @@ export default function SettingsPage() {
           <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-4">
             <input
               type="checkbox"
-              checked={form.security.twoFactorRequired}
-              onChange={(event) => updateSecurityField('twoFactorRequired', event.target.checked)}
+              {...register('security.twoFactorRequired')}
               className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
             />
             <span>
@@ -420,8 +359,7 @@ export default function SettingsPage() {
           <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-4">
             <input
               type="checkbox"
-              checked={form.security.loginAlerts}
-              onChange={(event) => updateSecurityField('loginAlerts', event.target.checked)}
+              {...register('security.loginAlerts')}
               className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
             />
             <span>
@@ -432,8 +370,7 @@ export default function SettingsPage() {
           <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-4">
             <input
               type="checkbox"
-              checked={form.security.autoLogout}
-              onChange={(event) => updateSecurityField('autoLogout', event.target.checked)}
+              {...register('security.autoLogout')}
               className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
             />
             <span>
@@ -456,7 +393,7 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <FormActions>
         <button
           type="button"
           onClick={handleReset}
@@ -465,10 +402,10 @@ export default function SettingsPage() {
           <RefreshCcw className="h-4 w-4" />
           Reset usine
         </button>
-        <button type="submit" className="btn-primary">
+        <button type="submit" className="btn-primary" disabled={isSubmitting}>
           Enregistrer les modifications
         </button>
-      </div>
+      </FormActions>
     </form>
   )
 }

@@ -2,14 +2,24 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Mail, MailOpen, Reply } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { zodResolver } from '@hookform/resolvers/zod'
 import Badge from '@/components/ui/Badge'
 import SearchBar from '@/components/ui/SearchBar'
 import { useToast } from '@/components/ui/ToastProvider'
+import FormField from '@/components/ui/form/FormField'
 import { Message } from '@/types'
 import { formatDateTime } from '@/lib/utils'
 import { ApiError, messagesApi } from '@/lib/api'
 import { mockMessages } from '@/lib/mockData'
 import PageHeader from '@/components/layout/PageHeader'
+
+const replySchema = z.object({
+  reply: z.string().trim().min(1, 'La reponse est obligatoire.').max(2000, 'La reponse depasse 2000 caracteres.'),
+})
+
+type ReplyFormValues = z.infer<typeof replySchema>
 
 export default function MessagesPage() {
   const [messages, setMessages] = useState<Message[]>(mockMessages)
@@ -18,8 +28,16 @@ export default function MessagesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState('all')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
-  const [replyDraft, setReplyDraft] = useState('')
   const { pushToast } = useToast()
+
+  const replyForm = useForm<ReplyFormValues>({
+    resolver: zodResolver(replySchema),
+    defaultValues: {
+      reply: '',
+    },
+  })
+
+  const replyDraft = replyForm.watch('reply')
 
   useEffect(() => {
     let isMounted = true
@@ -131,7 +149,7 @@ export default function MessagesPage() {
 
   const handleSelectMessage = (message: Message) => {
     setSelectedMessageId(message.id)
-    setReplyDraft('')
+    replyForm.reset({ reply: '' })
 
     if (message.status === 'unread') {
       const nextMessages: Message[] = messages.map((item) =>
@@ -160,8 +178,11 @@ export default function MessagesPage() {
     })
   }
 
-  const replyToSelected = async () => {
-    if (!selectedMessageId || !replyDraft.trim() || !selectedMessage || selectedMessage.status === 'closed') return
+  const replyToSelected = replyForm.handleSubmit(async (values) => {
+    if (!selectedMessageId || !selectedMessage || selectedMessage.status === 'closed') return
+
+    const replyMessage = values.reply.trim()
+
     const nextMessages: Message[] = messages.map((item) =>
       item.id === selectedMessageId
         ? {
@@ -172,7 +193,7 @@ export default function MessagesPage() {
               {
                 id: `reply-${Date.now()}`,
                 author: 'Support Althea',
-                message: replyDraft.trim(),
+                message: replyMessage,
                 createdAt: new Date(),
               },
             ],
@@ -181,14 +202,14 @@ export default function MessagesPage() {
     )
 
     await persistMessages(nextMessages)
-    setReplyDraft('')
+    replyForm.reset({ reply: '' })
 
     pushToast({
       type: 'success',
       title: 'Reponse envoyee',
       message: 'Le message a ete passe en repondu.',
     })
-  }
+  })
 
   const closeSelected = async () => {
     if (!selectedMessageId) return
@@ -279,7 +300,7 @@ export default function MessagesPage() {
             onChange={(value) => {
               setSearchQuery(value)
               setSelectedMessageId(null)
-              setReplyDraft('')
+              replyForm.reset({ reply: '' })
             }}
             placeholder="Rechercher un message..."
             ariaLabel="Rechercher un message"
@@ -289,7 +310,7 @@ export default function MessagesPage() {
             onChange={(e) => {
               setFilterStatus(e.target.value)
               setSelectedMessageId(null)
-              setReplyDraft('')
+              replyForm.reset({ reply: '' })
             }}
             className="input-base bg-shell-surface"
           >
@@ -446,38 +467,45 @@ export default function MessagesPage() {
 
               {selectedMessage.status !== 'closed' && (
                 <div className="border-t border-gray-200 pt-4">
-                  <textarea
-                    rows={5}
-                    placeholder="Écrire une réponse..."
-                    value={replyDraft}
-                    onChange={(e) => setReplyDraft(e.target.value)}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  <div className="flex justify-end gap-3 mt-3">
-                    <button
-                      type="button"
-                      onClick={markSelectedAsRead}
-                      className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                  <form onSubmit={replyToSelected} className="space-y-3">
+                    <FormField
+                      label="Votre reponse"
+                      error={replyForm.formState.errors.reply?.message}
+                      htmlFor="replyMessage"
                     >
-                      Marquer comme lu
-                    </button>
-                    <button
-                      type="button"
-                      onClick={closeSelected}
-                      className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                      Clore
-                    </button>
-                    <button
-                      type="button"
-                      onClick={replyToSelected}
-                      disabled={!replyDraft.trim()}
-                      className="btn-primary flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Reply className="h-4 w-4" />
-                      Répondre
-                    </button>
-                  </div>
+                      <textarea
+                        id="replyMessage"
+                        rows={5}
+                        placeholder="Ecrire une reponse..."
+                        {...replyForm.register('reply')}
+                        className="input-base"
+                      />
+                    </FormField>
+                    <div className="flex justify-end gap-3">
+                      <button
+                        type="button"
+                        onClick={markSelectedAsRead}
+                        className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                      >
+                        Marquer comme lu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeSelected}
+                        className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                      >
+                        Clore
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={replyForm.formState.isSubmitting || !replyDraft.trim()}
+                        className="btn-primary flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Reply className="h-4 w-4" />
+                        {replyForm.formState.isSubmitting ? 'Envoi...' : 'Repondre'}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               )}
 
