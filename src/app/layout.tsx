@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${poppins.variable}`}>
-      <body className="font-body antialiased bg-gray-50">
+    <html lang="fr" className={`${inter.variable} ${poppins.variable}`}>
+      <body className="font-body antialiased">
         {children}
       </body>
     </html>

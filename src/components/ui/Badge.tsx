@@ -8,11 +8,11 @@ interface BadgeProps {
 
 export default function Badge({ children, variant = 'default', size = 'md' }: BadgeProps) {
   const variantClasses = {
-    success: 'bg-status-success/10 text-status-success',
-    warning: 'bg-status-warning/10 text-status-warning',
-    error: 'bg-status-error/10 text-status-error',
-    info: 'bg-primary/10 text-primary',
-    default: 'bg-gray-100 text-gray-700',
+    success: 'bg-status-success/10 text-status-success border border-status-success/20',
+    warning: 'bg-status-warning/10 text-status-warning border border-status-warning/20',
+    error: 'bg-status-error/10 text-status-error border border-status-error/20',
+    info: 'bg-primary/10 text-primary border border-primary/20',
+    default: 'bg-primary-light/70 text-dark border border-primary/10',
   }
 
   const sizeClasses = {

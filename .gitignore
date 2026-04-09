@@ -273,3 +273,4 @@ docs/generated/
 config/local.json
 config/local.*.json
 
+.github/

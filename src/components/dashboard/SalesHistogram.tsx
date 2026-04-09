@@ -14,12 +14,15 @@ const data = [
 
 export default function SalesHistogram() {
   return (
-    <div className="card">
-      <div className="flex items-center justify-between mb-6">
+    <div className="app-panel p-5 md:p-6">
+      <div className="mb-6 flex items-center justify-between gap-4">
         <h2 className="text-lg font-heading font-semibold text-dark">
           Ventes de la semaine
         </h2>
-        <select className="px-3 py-1 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        <select
+          className="input-base w-auto px-3 py-1"
+          aria-label="Periode du graphique ventes hebdomadaires"
+        >
           <option>7 derniers jours</option>
           <option>5 dernières semaines</option>
         </select>
@@ -32,12 +35,13 @@ export default function SalesHistogram() {
           <Tooltip
             formatter={(value) => `€${value}`}
             contentStyle={{
-              backgroundColor: 'white',
-              border: '1px solid #e5e7eb',
-              borderRadius: '8px',
+              backgroundColor: 'rgba(255, 255, 255, 0.98)',
+              border: '1px solid rgba(0, 168, 181, 0.16)',
+              borderRadius: '12px',
+              boxShadow: '0 16px 40px rgba(0, 61, 92, 0.12)',
             }}
           />
-          <Legend />
+          <Legend wrapperStyle={{ paddingTop: 12 }} />
           <Bar dataKey="equipement" stackId="a" fill="#00a8b5" name="Équipement" />
           <Bar dataKey="mobilier" stackId="a" fill="#003d5c" name="Mobilier" />
           <Bar dataKey="instruments" stackId="a" fill="#10b981" name="Instruments" />

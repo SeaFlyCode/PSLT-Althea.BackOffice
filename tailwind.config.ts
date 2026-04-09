@@ -18,6 +18,12 @@ const config: Config = {
         dark: {
           DEFAULT: '#003d5c',
         },
+        shell: {
+          canvas: '#effbfc',
+          surface: '#ffffff',
+          muted: '#d4f4f7',
+          ink: '#0f2f44',
+        },
         // Couleurs de statuts
         status: {
           success: '#10b981',

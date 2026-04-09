@@ -32,6 +32,8 @@ export interface User {
   fullName: string
   email: string
   status: 'active' | 'inactive' | 'pending'
+  archived: boolean
+  archivedAt: Date | null
   createdAt: Date
   lastLogin: Date
   ordersCount: number
@@ -88,7 +90,15 @@ export interface Message {
   email: string
   subject: string
   message: string
-  status: 'unread' | 'read' | 'replied'
+  status: 'unread' | 'read' | 'replied' | 'closed'
+  replies: MessageReply[]
+  createdAt: Date
+}
+
+export interface MessageReply {
+  id: string
+  author: string
+  message: string
   createdAt: Date
 }
 

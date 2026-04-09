@@ -34,8 +34,17 @@ npm install
 # Lancer le serveur de développement
 npm run dev
 
+# Lancer le serveur en nettoyant les caches Next/Turbo
+npm run dev:clean
+
 # Build pour la production
 npm run build
+
+# Build apres nettoyage complet des artefacts
+npm run build:clean
+
+# Nettoyer manuellement les caches de build
+npm run clean
 
 # Lancer en production
 npm start

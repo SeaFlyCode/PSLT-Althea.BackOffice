@@ -5,19 +5,22 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recha
 const data = [
   { name: 'Équipement diagnostic', value: 35, color: '#00a8b5' },
   { name: 'Mobilier médical', value: 25, color: '#003d5c' },
-  { name: 'Instruments chirurgicaux', value: 20, color: '#10b981' },
-  { name: 'Consommables', value: 15, color: '#F59E0B' },
-  { name: 'Autres', value: 5, color: '#ef4444' },
+  { name: 'Instruments chirurgicaux', value: 20, color: '#33bfc9' },
+  { name: 'Consommables', value: 15, color: '#10b981' },
+  { name: 'Autres', value: 5, color: '#F59E0B' },
 ]
 
 export default function SalesByCategoryChart() {
   return (
-    <div className="card">
-      <div className="flex items-center justify-between mb-6">
+    <div className="app-panel p-5 md:p-6">
+      <div className="mb-6 flex items-center justify-between gap-4">
         <h2 className="text-lg font-heading font-semibold text-dark">
           Ventes par catégorie
         </h2>
-        <select className="px-3 py-1 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        <select
+          className="input-base w-auto px-3 py-1"
+          aria-label="Periode du graphique ventes par categorie"
+        >
           <option>7 derniers jours</option>
           <option>5 dernières semaines</option>
         </select>
@@ -40,12 +43,13 @@ export default function SalesByCategoryChart() {
           <Tooltip
             formatter={(value) => `${value}%`}
             contentStyle={{
-              backgroundColor: 'white',
-              border: '1px solid #e5e7eb',
-              borderRadius: '8px',
+              backgroundColor: 'rgba(255, 255, 255, 0.98)',
+              border: '1px solid rgba(0, 168, 181, 0.16)',
+              borderRadius: '12px',
+              boxShadow: '0 16px 40px rgba(0, 61, 92, 0.12)',
             }}
           />
-          <Legend />
+          <Legend wrapperStyle={{ paddingTop: 12 }} />
         </PieChart>
       </ResponsiveContainer>
     </div>
