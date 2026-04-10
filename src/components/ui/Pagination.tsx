@@ -46,6 +46,7 @@ export default function Pagination({
           className="w-full rounded-lg border border-primary/15 bg-shell-surface px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-primary md:w-auto"
           aria-label="Nombre d'elements par page"
         >
+          <option value={10}>10 par page</option>
           <option value={25}>25 par page</option>
           <option value={50}>50 par page</option>
           <option value={100}>100 par page</option>

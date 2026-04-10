@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { Plus, Download, Trash2, Edit, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -64,6 +65,8 @@ export default function ProductsPage() {
   const [filterCategory, setFilterCategory] = useState<string>('all')
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [filterStock, setFilterStock] = useState<string>('all')
+  const [filterDateRange, setFilterDateRange] = useState<string>('all')
+  const [bulkCategoryId, setBulkCategoryId] = useState<string>('')
   const { pushToast } = useToast()
 
   const addProductForm = useForm<AddProductFormValues>({
@@ -122,7 +125,7 @@ export default function ProductsPage() {
 
         if (categoriesResult.status === 'rejected') {
           pushToast({
-            type: 'warning',
+            type: 'info',
             title: 'Categories indisponibles',
             message: 'Les produits sont affiches, mais le chargement des categories a echoue.',
           })
@@ -181,7 +184,7 @@ export default function ProductsPage() {
 
         if (categoriesResult.status === 'rejected') {
           pushToast({
-            type: 'warning',
+            type: 'info',
             title: 'Categories indisponibles',
             message: 'Les produits sont affiches, mais le chargement des categories a echoue.',
           })
@@ -246,9 +249,18 @@ export default function ProductsPage() {
   // Filtrage et tri
   const filteredProducts = useMemo(() => {
     let filtered = products.filter((product) => {
+      const normalizedQuery = searchQuery.toLowerCase().trim()
       const matchesSearch =
-        product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.description.toLowerCase().includes(searchQuery.toLowerCase())
+        !normalizedQuery ||
+        product.name.toLowerCase().includes(normalizedQuery) ||
+        product.description.toLowerCase().includes(normalizedQuery) ||
+        product.category.name.toLowerCase().includes(normalizedQuery) ||
+        String(product.priceHT).includes(normalizedQuery) ||
+        String(product.tva).includes(normalizedQuery) ||
+        String(product.price).includes(normalizedQuery) ||
+        String(product.stock).includes(normalizedQuery) ||
+        product.status.toLowerCase().includes(normalizedQuery) ||
+        formatDate(product.createdAt).toLowerCase().includes(normalizedQuery)
 
       const matchesCategory =
         filterCategory === 'all' || product.category.id === filterCategory
@@ -262,7 +274,16 @@ export default function ProductsPage() {
         (filterStock === 'low-stock' && product.stock > 0 && product.stock < 10) ||
         (filterStock === 'out-of-stock' && product.stock === 0)
 
-      return matchesSearch && matchesCategory && matchesStatus && matchesStock
+      const now = new Date()
+      const productCreatedAt = product.createdAt instanceof Date ? product.createdAt : new Date(product.createdAt)
+      const dayDifference = (now.getTime() - productCreatedAt.getTime()) / (1000 * 60 * 60 * 24)
+      const matchesDate =
+        filterDateRange === 'all' ||
+        (filterDateRange === '7d' && dayDifference <= 7) ||
+        (filterDateRange === '30d' && dayDifference <= 30) ||
+        (filterDateRange === '90d' && dayDifference <= 90)
+
+      return matchesSearch && matchesCategory && matchesStatus && matchesStock && matchesDate
     })
 
     // Tri
@@ -275,6 +296,11 @@ export default function ProductsPage() {
         bValue = b.category.name
       }
 
+      if (sortKey === 'createdAt') {
+        aValue = new Date(a.createdAt).getTime()
+        bValue = new Date(b.createdAt).getTime()
+      }
+
       if (typeof aValue === 'string') {
         return sortDirection === 'asc'
           ? aValue.localeCompare(bValue)
@@ -285,7 +311,7 @@ export default function ProductsPage() {
     })
 
     return filtered
-  }, [products, searchQuery, sortKey, sortDirection, filterCategory, filterStatus, filterStock])
+  }, [products, searchQuery, sortKey, sortDirection, filterCategory, filterStatus, filterStock, filterDateRange])
 
   // Pagination
   const paginatedProducts = useMemo(() => {
@@ -335,6 +361,34 @@ export default function ProductsPage() {
       type: 'success',
       title: 'Produits mis a jour',
       message: `${selectedProducts.length} produit${selectedProducts.length > 1 ? 's' : ''} modifie${selectedProducts.length > 1 ? 's' : ''}.`,
+    })
+  }
+
+  const handleBulkCategoryUpdate = async () => {
+    if (selectedProducts.length === 0 || !bulkCategoryId) return
+
+    const targetCategory = categories.find((category) => category.id === bulkCategoryId)
+    if (!targetCategory) {
+      pushToast({
+        type: 'error',
+        title: 'Categorie introuvable',
+        message: 'Selectionnez une categorie valide.',
+      })
+      return
+    }
+
+    const nextProducts: Product[] = products.map((product) =>
+      selectedProductsSet.has(product.id)
+        ? { ...product, category: targetCategory, updatedAt: new Date() }
+        : product
+    )
+
+    await persistProducts(nextProducts)
+
+    pushToast({
+      type: 'success',
+      title: 'Categorie mise a jour',
+      message: `${selectedProducts.length} produit${selectedProducts.length > 1 ? 's' : ''} reclassifie${selectedProducts.length > 1 ? 's' : ''}.`,
     })
   }
 
@@ -476,29 +530,36 @@ export default function ProductsPage() {
     })
   })
 
-  const handleBulkExport = () => {
+  const handleBulkExport = (format: 'csv' | 'excel') => {
     if (selectedProducts.length === 0) return
 
     const rows = products.filter((product) => selectedProductsSet.has(product.id))
-    const header = ['id', 'nom', 'categorie', 'prix_ttc', 'stock', 'statut']
+    const header = ['id', 'nom', 'description', 'categorie', 'prix_ht', 'tva', 'prix_ttc', 'stock', 'statut', 'date_creation']
     const body = rows.map((product) => [
       product.id,
       product.name,
+      product.description,
       product.category.name,
+      product.priceHT.toFixed(2),
+      String(product.tva),
       product.price.toFixed(2),
       String(product.stock),
       product.status,
+      formatDate(product.createdAt),
     ])
 
-    const csv = [header, ...body]
-      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+    const delimiter = format === 'csv' ? ';' : '\t'
+    const content = [header, ...body]
+      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(delimiter))
       .join('\n')
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const blob = new Blob([content], {
+      type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'application/vnd.ms-excel;charset=utf-8;',
+    })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'produits-selection.csv'
+    link.download = format === 'csv' ? 'produits-selection.csv' : 'produits-selection.xls'
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -593,6 +654,7 @@ export default function ProductsPage() {
     {
       key: 'tva',
       label: 'TVA',
+      sortable: true,
       render: (product) => <span className="text-gray-600">{product.tva}%</span>,
     },
     {
@@ -643,22 +705,20 @@ export default function ProductsPage() {
       label: 'Actions',
       render: (product) => (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setViewProduct(product)}
+          <Link
+            href={`/products/${product.id}`}
             className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
             aria-label={`Voir ${product.name}`}
           >
             <Eye className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => openEditProduct(product)}
+          </Link>
+          <Link
+            href={`/products/${product.id}?edit=1`}
             className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
             aria-label={`Modifier ${product.name}`}
           >
             <Edit className="h-4 w-4" />
-          </button>
+          </Link>
           <button
             type="button"
             onClick={() => openDeleteConfirm([product.id])}
@@ -690,7 +750,7 @@ export default function ProductsPage() {
       />
 
       <div className="app-panel space-y-4 p-5 md:p-6">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
           <SearchBar
             value={searchQuery}
             onChange={(value) => {
@@ -740,6 +800,19 @@ export default function ProductsPage() {
             <option value="low-stock">Stock faible</option>
             <option value="out-of-stock">Rupture</option>
           </select>
+          <select
+            value={filterDateRange}
+            onChange={(e) => {
+              setFilterDateRange(e.target.value)
+              setCurrentPage(1)
+            }}
+            className="input-base bg-shell-surface"
+          >
+            <option value="all">Toutes dates</option>
+            <option value="7d">7 derniers jours</option>
+            <option value="30d">30 derniers jours</option>
+            <option value="90d">90 derniers jours</option>
+          </select>
         </div>
 
         {selectedProducts.length > 0 && (
@@ -772,12 +845,42 @@ export default function ProductsPage() {
             </button>
             <button
               type="button"
-              onClick={handleBulkExport}
+              onClick={() => handleBulkExport('csv')}
               className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-white transition-colors hover:bg-primary-hover"
             >
               <Download className="h-4 w-4" />
-              Exporter
+              Export CSV
             </button>
+            <button
+              type="button"
+              onClick={() => handleBulkExport('excel')}
+              className="flex items-center gap-2 rounded-lg bg-dark px-4 py-2 text-sm text-white transition-colors hover:bg-dark/90"
+            >
+              <Download className="h-4 w-4" />
+              Export Excel
+            </button>
+            <div className="flex items-center gap-2">
+              <select
+                value={bulkCategoryId}
+                onChange={(event) => setBulkCategoryId(event.target.value)}
+                className="input-base bg-shell-surface text-sm"
+              >
+                <option value="">Changer categorie...</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleBulkCategoryUpdate}
+                disabled={!bulkCategoryId}
+                className="rounded-lg bg-gray-700 px-4 py-2 text-sm text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Appliquer
+              </button>
+            </div>
           </div>
         )}
       </div>

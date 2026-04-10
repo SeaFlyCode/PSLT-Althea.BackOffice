@@ -20,6 +20,29 @@ const replySchema = z.object({
 
 type ReplyFormValues = z.infer<typeof replySchema>
 
+type ChatbotConversation = {
+  id: string
+  userLabel: string
+  startedAt: Date
+  status: 'open' | 'resolved'
+  messages: Array<{ role: 'user' | 'bot'; content: string; createdAt: Date }>
+}
+
+const CHATBOT_HISTORY_STORAGE_KEY = 'althea.chatbot.history'
+
+const fallbackChatbotConversations: ChatbotConversation[] = [
+  {
+    id: 'cb-1',
+    userLabel: 'Visiteur #1042',
+    startedAt: new Date(),
+    status: 'resolved',
+    messages: [
+      { role: 'user', content: 'Quel est le delai de livraison ?', createdAt: new Date() },
+      { role: 'bot', content: 'Le delai moyen est de 48 a 72h selon la zone.', createdAt: new Date() },
+    ],
+  },
+]
+
 export default function MessagesPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -27,6 +50,8 @@ export default function MessagesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState('all')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
+  const [chatbotConversations, setChatbotConversations] = useState<ChatbotConversation[]>([])
+  const [selectedChatbotId, setSelectedChatbotId] = useState<string | null>(null)
   const { pushToast } = useToast()
 
   const replyForm = useForm<ReplyFormValues>({
@@ -37,6 +62,39 @@ export default function MessagesPage() {
   })
 
   const replyDraft = replyForm.watch('reply')
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const raw = window.localStorage.getItem(CHATBOT_HISTORY_STORAGE_KEY)
+    if (!raw) {
+      setChatbotConversations(fallbackChatbotConversations)
+      setSelectedChatbotId(fallbackChatbotConversations[0]?.id ?? null)
+      return
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as Array<{
+        id: string
+        userLabel: string
+        startedAt: string
+        status: 'open' | 'resolved'
+        messages: Array<{ role: 'user' | 'bot'; content: string; createdAt: string }>
+      }>
+
+      const normalized = parsed.map((conversation) => ({
+        ...conversation,
+        startedAt: new Date(conversation.startedAt),
+        messages: conversation.messages.map((item) => ({ ...item, createdAt: new Date(item.createdAt) })),
+      }))
+
+      setChatbotConversations(normalized)
+      setSelectedChatbotId(normalized[0]?.id ?? null)
+    } catch {
+      setChatbotConversations(fallbackChatbotConversations)
+      setSelectedChatbotId(fallbackChatbotConversations[0]?.id ?? null)
+    }
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -109,6 +167,11 @@ export default function MessagesPage() {
   const selectedMessage = useMemo(
     () => messages.find((message) => message.id === selectedMessageId) ?? null,
     [messages, selectedMessageId]
+  )
+
+  const selectedChatbotConversation = useMemo(
+    () => chatbotConversations.find((conversation) => conversation.id === selectedChatbotId) ?? null,
+    [chatbotConversations, selectedChatbotId],
   )
 
   const filteredMessages = useMemo(() => {
@@ -293,7 +356,7 @@ export default function MessagesPage() {
       </div>
 
       <div className="app-panel space-y-4 p-5 md:p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <SearchBar
             value={searchQuery}
             onChange={(value) => {
@@ -354,179 +417,217 @@ export default function MessagesPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Liste des messages */}
-        <div className="lg:col-span-1 card p-0">
-          <div className="divide-y divide-gray-200">
-            {filteredMessages.map((message) => (
-              <button
-                key={message.id}
-                onClick={() => handleSelectMessage(message)}
-                className={`w-full text-left p-4 hover:bg-gray-50 transition-colors ${
-                  selectedMessageId === message.id ? 'bg-primary-light' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    {message.status === 'unread' ? (
-                      <Mail className="h-4 w-4 text-status-error" />
-                    ) : (
-                      <MailOpen className="h-4 w-4 text-gray-400" />
-                    )}
-                    <span
-                      className={`font-medium text-sm ${
-                        message.status === 'unread' ? 'text-gray-900' : 'text-gray-600'
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="card p-0 lg:col-span-1">
+              <div className="divide-y divide-gray-200">
+                {filteredMessages.map((message) => (
+                  <button
+                    key={message.id}
+                    onClick={() => handleSelectMessage(message)}
+                    className={`w-full text-left p-4 transition-colors hover:bg-gray-50 ${
+                      selectedMessageId === message.id ? 'bg-primary-light' : ''
+                    }`}
+                  >
+                    <div className="mb-2 flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {message.status === 'unread' ? (
+                          <Mail className="h-4 w-4 text-status-error" />
+                        ) : (
+                          <MailOpen className="h-4 w-4 text-gray-400" />
+                        )}
+                        <span
+                          className={`text-sm font-medium ${
+                            message.status === 'unread' ? 'text-gray-900' : 'text-gray-600'
+                          }`}
+                        >
+                          {message.email}
+                        </span>
+                      </div>
+                      {getStatusBadge(message.status).variant && (
+                        <Badge variant={getStatusBadge(message.status).variant} size="sm">
+                          {getStatusBadge(message.status).label}
+                        </Badge>
+                      )}
+                    </div>
+                    <div
+                      className={`mb-1 text-sm ${
+                        message.status === 'unread' ? 'font-medium text-gray-900' : 'text-gray-600'
                       }`}
                     >
-                      {message.email}
-                    </span>
-                  </div>
-                  {getStatusBadge(message.status).variant && (
-                    <Badge variant={getStatusBadge(message.status).variant} size="sm">
-                      {getStatusBadge(message.status).label}
+                      {message.subject}
+                    </div>
+                    <div className="text-xs text-gray-500">{formatDateTime(message.createdAt)}</div>
+                  </button>
+                ))}
+                {filteredMessages.length === 0 && (
+                  <div className="p-6 text-center text-sm text-gray-500">Aucun message trouve</div>
+                )}
+              </div>
+            </div>
+
+            <div className="card lg:col-span-2">
+              {selectedMessage ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="text-xl font-heading font-semibold text-dark">{selectedMessage.subject}</h2>
+                      <p className="mt-1 text-sm text-gray-600">De : {selectedMessage.email}</p>
+                      <p className="mt-1 text-xs text-gray-500">{formatDateTime(selectedMessage.createdAt)}</p>
+                    </div>
+                    <Badge variant={getStatusBadge(selectedMessage.status).variant}>
+                      {getStatusBadge(selectedMessage.status).label}
                     </Badge>
+                  </div>
+
+                  <div className="border-t border-gray-200 pt-4">
+                    <p className="whitespace-pre-wrap text-gray-700">{selectedMessage.message}</p>
+                  </div>
+
+                  {selectedMessage.replies.length > 0 && (
+                    <div className="border-t border-gray-200 pt-4">
+                      <h3 className="text-sm font-semibold text-dark">Historique des réponses</h3>
+                      <div className="mt-3 space-y-3">
+                        {selectedMessage.replies.map((reply) => (
+                          <div key={reply.id} className="rounded-lg bg-gray-50 p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="font-medium text-dark">{reply.author}</p>
+                              <p className="text-xs text-gray-500">{formatDateTime(reply.createdAt)}</p>
+                            </div>
+                            <p className="mt-2 whitespace-pre-wrap text-gray-700">{reply.message}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="border-t border-gray-200 pt-4">
+                    <h3 className="text-sm font-semibold text-dark">Timeline</h3>
+                    <div className="mt-3 space-y-3">
+                      {getTimeline(selectedMessage).map((step) => (
+                        <div key={`${step.label}-${step.date.toISOString()}`} className="flex items-start gap-3">
+                          <div className="mt-1 h-2.5 w-2.5 rounded-full bg-primary" />
+                          <div>
+                            <p className="font-medium text-dark">{step.label}</p>
+                            <p className="text-xs text-gray-500">{formatDateTime(step.date)}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {selectedMessage.status !== 'closed' ? (
+                    <div className="border-t border-gray-200 pt-4">
+                      <form onSubmit={replyToSelected} className="space-y-3">
+                        <FormField
+                          label="Votre reponse"
+                          error={replyForm.formState.errors.reply?.message}
+                          htmlFor="replyMessage"
+                        >
+                          <textarea
+                            id="replyMessage"
+                            rows={5}
+                            placeholder="Ecrire une reponse..."
+                            {...replyForm.register('reply')}
+                            className="input-base"
+                          />
+                        </FormField>
+                        <div className="flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={markSelectedAsRead}
+                            className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
+                          >
+                            Marquer comme lu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={closeSelected}
+                            className="rounded-lg px-4 py-2 text-gray-700 transition-colors hover:bg-gray-100"
+                          >
+                            Clore
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={replyForm.formState.isSubmitting || !replyDraft.trim()}
+                            className="btn-primary flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Reply className="h-4 w-4" />
+                            {replyForm.formState.isSubmitting ? 'Envoi...' : 'Repondre'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  ) : (
+                    <div className="border-t border-gray-200 pt-4">
+                      <button type="button" onClick={reopenSelected} className="btn-primary">
+                        Rouvrir la conversation
+                      </button>
+                    </div>
                   )}
                 </div>
-                <div
-                  className={`text-sm mb-1 ${
-                    message.status === 'unread' ? 'font-medium text-gray-900' : 'text-gray-600'
-                  }`}
-                >
-                  {message.subject}
-                </div>
-                <div className="text-xs text-gray-500">
-                  {formatDateTime(message.createdAt)}
-                </div>
-              </button>
-            ))}
-            {filteredMessages.length === 0 && (
-              <div className="p-6 text-center text-sm text-gray-500">Aucun message trouve</div>
-            )}
+              ) : (
+                <div className="py-12 text-center text-gray-500">Sélectionnez un message pour le consulter</div>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Détail du message */}
-        <div className="lg:col-span-2 card">
-          {selectedMessage ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h2 className="text-xl font-heading font-semibold text-dark">
-                    {selectedMessage.subject}
-                  </h2>
-                  <p className="text-sm text-gray-600 mt-1">
-                    De : {selectedMessage.email}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {formatDateTime(selectedMessage.createdAt)}
-                  </p>
-                </div>
-                <Badge variant={getStatusBadge(selectedMessage.status).variant}>
-                  {getStatusBadge(selectedMessage.status).label}
-                </Badge>
+          <div className="app-panel p-5 md:p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-lg font-heading font-semibold text-dark">Historique conversations chatbot</h3>
+              <span className="text-xs text-gray-500">
+                {chatbotConversations.length} conversation{chatbotConversations.length > 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="rounded-xl border border-gray-200 bg-white">
+                {chatbotConversations.length === 0 ? (
+                  <p className="p-4 text-sm text-gray-500">Aucun historique chatbot.</p>
+                ) : (
+                  <ul className="divide-y divide-gray-200">
+                    {chatbotConversations.map((conversation) => (
+                      <li key={conversation.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChatbotId(conversation.id)}
+                          className={`w-full px-4 py-3 text-left transition-colors ${selectedChatbotId === conversation.id ? 'bg-primary-light/50' : 'hover:bg-gray-50'}`}
+                        >
+                          <p className="text-sm font-medium text-dark">{conversation.userLabel}</p>
+                          <p className="text-xs text-gray-500">{formatDateTime(conversation.startedAt)}</p>
+                          <Badge variant={conversation.status === 'resolved' ? 'success' : 'warning'}>
+                            {conversation.status === 'resolved' ? 'Resolue' : 'Ouverte'}
+                          </Badge>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              <div className="border-t border-gray-200 pt-4">
-                <p className="text-gray-700 whitespace-pre-wrap">
-                  {selectedMessage.message}
-                </p>
-              </div>
-
-              {selectedMessage.replies.length > 0 && (
-                <div className="border-t border-gray-200 pt-4">
-                  <h3 className="text-sm font-semibold text-dark">Historique des réponses</h3>
-                  <div className="mt-3 space-y-3">
-                    {selectedMessage.replies.map((reply) => (
-                      <div key={reply.id} className="rounded-lg bg-gray-50 p-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="font-medium text-dark">{reply.author}</p>
-                          <p className="text-xs text-gray-500">{formatDateTime(reply.createdAt)}</p>
-                        </div>
-                        <p className="mt-2 whitespace-pre-wrap text-gray-700">{reply.message}</p>
+              <div className="rounded-xl border border-gray-200 bg-white p-4 lg:col-span-2">
+                {!selectedChatbotConversation ? (
+                  <p className="text-sm text-gray-500">Selectionnez une conversation chatbot.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {selectedChatbotConversation.messages.map((item, index) => (
+                      <div
+                        key={`${selectedChatbotConversation.id}-${index}`}
+                        className={`rounded-lg p-3 text-sm ${item.role === 'bot' ? 'bg-primary-light/30 text-dark' : 'bg-gray-100 text-gray-800'}`}
+                      >
+                        <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">
+                          {item.role === 'bot' ? 'Chatbot' : 'Utilisateur'}
+                        </p>
+                        <p>{item.content}</p>
+                        <p className="mt-2 text-[11px] text-gray-500">{formatDateTime(item.createdAt)}</p>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-
-              <div className="border-t border-gray-200 pt-4">
-                <h3 className="text-sm font-semibold text-dark">Timeline</h3>
-                <div className="mt-3 space-y-3">
-                  {getTimeline(selectedMessage).map((step) => (
-                    <div key={`${step.label}-${step.date.toISOString()}`} className="flex items-start gap-3">
-                      <div className="mt-1 h-2.5 w-2.5 rounded-full bg-primary" />
-                      <div>
-                        <p className="font-medium text-dark">{step.label}</p>
-                        <p className="text-xs text-gray-500">{formatDateTime(step.date)}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                )}
               </div>
-
-              {selectedMessage.status !== 'closed' && (
-                <div className="border-t border-gray-200 pt-4">
-                  <form onSubmit={replyToSelected} className="space-y-3">
-                    <FormField
-                      label="Votre reponse"
-                      error={replyForm.formState.errors.reply?.message}
-                      htmlFor="replyMessage"
-                    >
-                      <textarea
-                        id="replyMessage"
-                        rows={5}
-                        placeholder="Ecrire une reponse..."
-                        {...replyForm.register('reply')}
-                        className="input-base"
-                      />
-                    </FormField>
-                    <div className="flex justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={markSelectedAsRead}
-                        className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                      >
-                        Marquer comme lu
-                      </button>
-                      <button
-                        type="button"
-                        onClick={closeSelected}
-                        className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                      >
-                        Clore
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={replyForm.formState.isSubmitting || !replyDraft.trim()}
-                        className="btn-primary flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Reply className="h-4 w-4" />
-                        {replyForm.formState.isSubmitting ? 'Envoi...' : 'Repondre'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-
-              {selectedMessage.status === 'closed' && (
-                <div className="border-t border-gray-200 pt-4">
-                  <button
-                    type="button"
-                    onClick={reopenSelected}
-                    className="btn-primary"
-                  >
-                    Rouvrir la conversation
-                  </button>
-                </div>
-              )}
             </div>
-          ) : (
-            <div className="text-center py-12 text-gray-500">
-              Sélectionnez un message pour le consulter
-            </div>
-          )}
+          </div>
         </div>
-      </div>
       )}
     </div>
   )

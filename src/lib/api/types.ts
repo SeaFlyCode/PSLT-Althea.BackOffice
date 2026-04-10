@@ -229,6 +229,7 @@ export interface UpdateCategoryRequest {
   name?: string;
   slug?: string;
   description?: string;
+  image?: string;
   status?: 'active' | 'inactive';
   parentId?: string;
   displayOrder?: number;

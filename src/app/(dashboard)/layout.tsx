@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
 import { ToastProvider } from '@/components/ui/ToastProvider'
+import NavigationProgress from '@/components/ui/NavigationProgress'
 import { useAuthContext } from '@/contexts/AuthContext'
+import { TWO_FACTOR_PENDING_KEY } from '@/lib/security'
 
 export default function DashboardLayout({
   children,
@@ -29,6 +31,12 @@ export default function DashboardLayout({
     if (user?.role !== 'admin') {
       logout()
       router.replace('/login')
+      return
+    }
+
+    const requiresSecondFactor = typeof window !== 'undefined' && window.localStorage.getItem(TWO_FACTOR_PENDING_KEY) === 'true'
+    if (requiresSecondFactor) {
+      router.replace('/login')
     }
   }, [isAuthenticated, loading, logout, router, user?.role])
 
@@ -46,6 +54,7 @@ export default function DashboardLayout({
 
   return (
     <ToastProvider>
+      <NavigationProgress />
       <div className="min-h-screen md:flex">
         <Sidebar
           isOpen={isSidebarOpen}

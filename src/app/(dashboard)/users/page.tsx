@@ -30,6 +30,7 @@ export default function UsersPage() {
   const [resetTargetId, setResetTargetId] = useState<string | null>(null)
   const [isArchiveConfirmOpen, setIsArchiveConfirmOpen] = useState(false)
   const [archiveTargetId, setArchiveTargetId] = useState<string | null>(null)
+  const [viewUserId, setViewUserId] = useState<string | null>(null)
   const { pushToast } = useToast()
 
   useEffect(() => {
@@ -101,6 +102,10 @@ export default function UsersPage() {
   }
 
   const selectedUsersSet = useMemo(() => new Set(selectedUsers), [selectedUsers])
+  const viewUser = useMemo(
+    () => users.find((user) => user.id === viewUserId) ?? null,
+    [users, viewUserId],
+  )
 
   const filteredUsers = useMemo(() => {
     const query = searchQuery.toLowerCase().trim()
@@ -411,6 +416,14 @@ export default function UsersPage() {
           </button>
           <button
             type="button"
+            title="Voir le detail"
+            onClick={() => setViewUserId(user.id)}
+            className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
+          >
+            <span className="text-xs font-semibold">Voir</span>
+          </button>
+          <button
+            type="button"
             title="Reinitialiser mot de passe"
             onClick={() => openResetPasswordConfirm(user.id)}
             className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
@@ -572,9 +585,14 @@ export default function UsersPage() {
         size="md"
       >
         <div className="space-y-4">
-          <p className="text-sm text-gray-700">
-            Vous allez supprimer {deleteTargetIds.length} utilisateur{deleteTargetIds.length > 1 ? 's' : ''}. Cette action est irreversible.
-          </p>
+          <div className="space-y-2 text-sm text-gray-700">
+            <p>
+              Vous allez supprimer {deleteTargetIds.length} utilisateur{deleteTargetIds.length > 1 ? 's' : ''}. Cette action est irreversible.
+            </p>
+            <p className="rounded-lg border border-status-warning/40 bg-status-warning/10 p-2 text-xs text-status-warning">
+              Avertissement RGPD: cette suppression doit etre justifiee et tracer la base legale de retention/suppression des donnees personnelles.
+            </p>
+          </div>
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
@@ -592,6 +610,50 @@ export default function UsersPage() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!viewUser}
+        onClose={() => setViewUserId(null)}
+        title="Detail utilisateur"
+        size="lg"
+      >
+        {viewUser && (
+          <div className="space-y-4 text-sm text-gray-700">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-gray-500">Client</p>
+                <p className="font-medium text-dark">{viewUser.fullName}</p>
+                <p>{viewUser.email}</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-gray-500">Chiffres</p>
+                <p>Commandes: <span className="font-medium text-dark">{viewUser.ordersCount}</span></p>
+                <p>CA total: <span className="font-medium text-dark">{formatCurrency(viewUser.totalRevenue)}</span></p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs uppercase tracking-wide text-gray-500">Adresses de facturation / livraison</p>
+              {viewUser.addresses.length === 0 ? (
+                <p className="text-gray-500">Aucune adresse enregistree.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {viewUser.addresses.map((address) => (
+                    <div key={address.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                      <p className="font-medium text-dark">{address.firstName} {address.lastName}</p>
+                      <p>{address.address1}</p>
+                      {address.address2 ? <p>{address.address2}</p> : null}
+                      <p>{address.postalCode} {address.city}</p>
+                      <p>{address.region}, {address.country}</p>
+                      <p>{address.phone}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal

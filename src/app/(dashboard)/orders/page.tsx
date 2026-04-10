@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { Plus, Eye } from 'lucide-react'
 import DataTable, { Column } from '@/components/ui/DataTable'
 import Pagination from '@/components/ui/Pagination'
@@ -14,6 +16,7 @@ import { ApiError, ordersApi } from '@/lib/api'
 import PageHeader from '@/components/layout/PageHeader'
 
 export default function OrdersPage() {
+  const searchParams = useSearchParams()
   const [orders, setOrders] = useState<Order[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -29,6 +32,14 @@ export default function OrdersPage() {
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[]>([])
   const [viewOrder, setViewOrder] = useState<Order | null>(null)
   const { pushToast } = useToast()
+
+  useEffect(() => {
+    const initialQuery = searchParams.get('search') ?? searchParams.get('query')
+    if (initialQuery) {
+      setSearchQuery(initialQuery)
+      setCurrentPage(1)
+    }
+  }, [searchParams])
 
   useEffect(() => {
     let isMounted = true
@@ -428,6 +439,12 @@ export default function OrdersPage() {
       },
     },
     {
+      key: 'paymentMethod',
+      label: 'Mode paiement',
+      sortable: true,
+      render: (order) => <span className="text-gray-700">{order.paymentMethod}</span>,
+    },
+    {
       key: 'paymentStatus',
       label: 'Paiement',
       sortable: true,
@@ -459,10 +476,10 @@ export default function OrdersPage() {
         title="Gestion des commandes"
         description={`${filteredOrders.length} commande${filteredOrders.length > 1 ? 's' : ''} à suivre.`}
         actions={(
-          <button className="btn-primary inline-flex items-center gap-2">
+          <Link href="/orders/new" className="btn-primary inline-flex items-center gap-2">
             <Plus className="h-5 w-5" />
             Nouvelle commande
-          </button>
+          </Link>
         )}
       />
 

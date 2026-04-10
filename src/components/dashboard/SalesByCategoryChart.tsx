@@ -41,7 +41,7 @@ const getNumberValue = (input: Record<string, unknown>, keys: string[]) => {
 }
 
 export default function SalesByCategoryChart() {
-  const [period, setPeriod] = useState<'7' | '30'>('7')
+  const [period, setPeriod] = useState<'7d' | '5w'>('7d')
   const [rawData, setRawData] = useState<PiePoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -52,7 +52,7 @@ export default function SalesByCategoryChart() {
       setIsLoading(true)
 
       try {
-        const limit = period === '7' ? 6 : 10
+        const limit = period === '7d' ? 7 : 15
         const response = (await analyticsApi.getProducts({ limit, sortBy: 'revenue' })) as ProductAnalyticsPayload
         const topSellers = response.productAnalytics?.topSellers ?? []
 
@@ -80,11 +80,12 @@ export default function SalesByCategoryChart() {
         }
 
         setRawData(mapped)
-      } catch {
+      } catch (error) {
         if (!isMounted) {
           return
         }
 
+        console.error('❌ Erreur SalesByCategoryChart:', error)
         setRawData([])
       } finally {
         if (isMounted) {
@@ -108,7 +109,7 @@ export default function SalesByCategoryChart() {
 
     return rawData.map((item) => ({
       ...item,
-      value: Number(((item.value / total) * 100).toFixed(1)),
+      percentage: Number(((item.value / total) * 100).toFixed(1)),
     }))
   }, [rawData])
 
@@ -123,11 +124,11 @@ export default function SalesByCategoryChart() {
         <select
           className="input-base w-auto px-3 py-1"
           value={period}
-          onChange={(event) => setPeriod(event.target.value as '7' | '30')}
+          onChange={(event) => setPeriod(event.target.value as '7d' | '5w')}
           aria-label="Periode du graphique ventes par categorie"
         >
-          <option value="7">Top ventes (court terme)</option>
-          <option value="30">Top ventes (étendu)</option>
+          <option value="7d">7 jours</option>
+          <option value="5w">5 semaines</option>
         </select>
       </div>
 
@@ -154,7 +155,11 @@ export default function SalesByCategoryChart() {
               ))}
             </Pie>
             <Tooltip
-              formatter={(value) => `${value}%`}
+              formatter={(value: number, _name: string, context: any) => {
+                const payload = context?.payload
+                const percentage = payload?.percentage ?? 0
+                return [`${Number(value).toFixed(2)} EUR (${percentage}%)`, 'Montant']
+              }}
               contentStyle={{
                 backgroundColor: 'rgba(255, 255, 255, 0.98)',
                 border: '1px solid rgba(0, 168, 181, 0.16)',

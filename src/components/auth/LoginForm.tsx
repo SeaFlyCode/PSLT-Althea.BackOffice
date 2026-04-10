@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthContext } from '@/contexts/AuthContext';
 import type { LoginRequest } from '@/lib/api/types';
+import { TWO_FACTOR_PENDING_KEY, TWO_FACTOR_VERIFIED_AT_KEY, getCurrentTotpCode, loadTwoFactorSettings } from '@/lib/security';
 
 export const LoginForm = () => {
   const router = useRouter();
@@ -13,6 +14,9 @@ export const LoginForm = () => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [pending2faSecret, setPending2faSecret] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,6 +34,18 @@ export const LoginForm = () => {
         return;
       }
 
+      const twoFactorSettings = loadTwoFactorSettings();
+      if (twoFactorSettings.enabled && twoFactorSettings.secret) {
+        localStorage.setItem(TWO_FACTOR_PENDING_KEY, 'true');
+        localStorage.removeItem(TWO_FACTOR_VERIFIED_AT_KEY);
+        setPending2faSecret(twoFactorSettings.secret);
+        setRequires2fa(true);
+        return;
+      }
+
+      localStorage.removeItem(TWO_FACTOR_PENDING_KEY);
+      localStorage.setItem(TWO_FACTOR_VERIFIED_AT_KEY, new Date().toISOString());
+
       router.push('/dashboard');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erreur de connexion';
@@ -40,6 +56,27 @@ export const LoginForm = () => {
   };
 
   const displayError = error || authError;
+
+  const handleValidate2fa = () => {
+    const expectedCode = getCurrentTotpCode(pending2faSecret);
+    if (otpCode.trim() !== expectedCode) {
+      setError('Code 2FA invalide. Reessayez.');
+      return;
+    }
+
+    localStorage.removeItem(TWO_FACTOR_PENDING_KEY);
+    localStorage.setItem(TWO_FACTOR_VERIFIED_AT_KEY, new Date().toISOString());
+    setRequires2fa(false);
+    setOtpCode('');
+    router.push('/dashboard');
+  };
+
+  const handleCancel2fa = () => {
+    localStorage.removeItem(TWO_FACTOR_PENDING_KEY);
+    logout();
+    setRequires2fa(false);
+    setOtpCode('');
+  };
 
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-md space-y-6">
@@ -81,13 +118,43 @@ export const LoginForm = () => {
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {loading ? 'Connexion...' : 'Se connecter'}
-      </button>
+      {!requires2fa ? (
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          {loading ? 'Connexion...' : 'Se connecter'}
+        </button>
+      ) : (
+        <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+          <p className="text-sm font-medium text-gray-800">Verification 2FA requise</p>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={otpCode}
+            onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="Code a 6 chiffres"
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleValidate2fa}
+              className="flex-1 px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Valider le code
+            </button>
+            <button
+              type="button"
+              onClick={handleCancel2fa}
+              className="px-4 py-2 border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-100 transition-colors"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
 
       <p className="text-center text-sm text-gray-600">
         Accès réservé aux comptes administrateur.

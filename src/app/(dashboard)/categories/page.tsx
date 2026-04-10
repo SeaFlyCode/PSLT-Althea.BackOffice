@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
 import { Plus, Edit, Trash2, ChevronDown, ChevronUp, RefreshCcw } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -21,6 +23,8 @@ const categoryFormSchema = z.object({
   name: z.string().trim().min(1, 'Le nom est requis.'),
   description: z.string().trim(),
   slug: z.string().trim().min(1, 'Le slug est requis.').regex(/^[a-z0-9-]+$/, 'Utilisez seulement des minuscules, chiffres et tirets.'),
+  image: z.union([z.string().trim().url('URL image invalide.'), z.literal('')]),
+  status: z.enum(['active', 'inactive']),
 })
 
 type CategoryFormValues = z.infer<typeof categoryFormSchema>
@@ -41,6 +45,7 @@ export default function CategoriesPage() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[]>([])
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+  const [draggingCategoryId, setDraggingCategoryId] = useState<string | null>(null)
   const { pushToast } = useToast()
 
   const addCategoryForm = useForm<CategoryFormValues>({
@@ -49,6 +54,8 @@ export default function CategoriesPage() {
       name: '',
       description: '',
       slug: '',
+      image: '',
+      status: 'active',
     },
   })
 
@@ -58,6 +65,8 @@ export default function CategoriesPage() {
       name: '',
       description: '',
       slug: '',
+      image: '',
+      status: 'active',
     },
   })
 
@@ -97,7 +106,42 @@ export default function CategoriesPage() {
       name: '',
       description: '',
       slug: '',
+      image: '',
+      status: 'active',
     })
+  }
+
+  const handleDragReorder = async (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return
+
+    const current = [...orderedCategories]
+    const sourceIndex = current.findIndex((category) => category.id === sourceId)
+    const targetIndex = current.findIndex((category) => category.id === targetId)
+
+    if (sourceIndex < 0 || targetIndex < 0) return
+
+    const [movedCategory] = current.splice(sourceIndex, 1)
+    current.splice(targetIndex, 0, movedCategory)
+
+    try {
+      await Promise.all(
+        current.map((category, index) =>
+          categoriesApi.update(category.id, { displayOrder: index + 1 }),
+        )
+      )
+
+      await refreshCategories()
+      pushToast({
+        type: 'success',
+        title: 'Ordre des categories mis a jour',
+      })
+    } catch {
+      pushToast({
+        type: 'error',
+        title: 'Reorganisation impossible',
+        message: 'Le glisser-deposer des categories a echoue.',
+      })
+    }
   }
 
   const filteredCategories = useMemo(() => {
@@ -236,6 +280,11 @@ export default function CategoriesPage() {
         slug: values.slug,
       })
 
+      await categoriesApi.update(created.id, {
+        image: values.image || undefined,
+        status: values.status,
+      })
+
       await refreshCategories()
       setIsAddModalOpen(false)
       addCategoryForm.reset()
@@ -273,6 +322,8 @@ export default function CategoriesPage() {
       name: category.name,
       description: category.description,
       slug: category.slug,
+      image: category.image ?? '',
+      status: category.status,
     })
     setIsEditModalOpen(true)
   }
@@ -285,6 +336,8 @@ export default function CategoriesPage() {
         name: values.name,
         description: values.description,
         slug: values.slug,
+        image: values.image || undefined,
+        status: values.status,
       })
 
       await refreshCategories()
@@ -370,11 +423,36 @@ export default function CategoriesPage() {
       ),
     },
     {
+      key: 'image',
+      label: 'Image',
+      render: (category) => (
+        <div className="relative h-10 w-10 overflow-hidden rounded-lg bg-gray-100">
+          {category.image ? (
+            <Image src={category.image} alt={category.name} width={40} height={40} className="h-full w-full object-cover" unoptimized />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-[10px] text-gray-400">IMG</div>
+          )}
+        </div>
+      ),
+    },
+    {
       key: 'order',
       label: 'Ordre',
       sortable: true,
       render: (category) => (
-        <div className="flex items-center gap-2">
+        <div
+          className="flex items-center gap-2"
+          draggable
+          onDragStart={() => setDraggingCategoryId(category.id)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={() => {
+            if (draggingCategoryId) {
+              void handleDragReorder(draggingCategoryId, category.id)
+            }
+            setDraggingCategoryId(null)
+          }}
+          onDragEnd={() => setDraggingCategoryId(null)}
+        >
           <div className="flex flex-col gap-0.5">
             <button
               type="button"
@@ -396,6 +474,7 @@ export default function CategoriesPage() {
             </button>
           </div>
           <span className="font-medium text-gray-700">#{category.order}</span>
+          <span className="text-xs text-gray-400">(drag)</span>
         </div>
       ),
     },
@@ -413,6 +492,7 @@ export default function CategoriesPage() {
     {
       key: 'description',
       label: 'Description',
+      sortable: true,
       render: (category) => (
         <span className="max-w-xs truncate text-sm text-gray-600">
           {category.description}
@@ -442,6 +522,13 @@ export default function CategoriesPage() {
       label: 'Actions',
       render: (category) => (
         <div className="flex items-center gap-2">
+          <Link
+            href={`/categories/${category.id}`}
+            className="rounded p-1 text-gray-600 transition-colors hover:text-primary"
+            aria-label={`Voir ${category.name}`}
+          >
+            Voir
+          </Link>
           <button
             type="button"
             onClick={() => openEditModal(category)}
@@ -677,6 +764,35 @@ export default function CategoriesPage() {
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </FormField>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField
+              label="Image categorie (URL)"
+              htmlFor="category-image"
+              error={addCategoryForm.formState.errors.image?.message}
+            >
+              <input
+                id="category-image"
+                type="url"
+                placeholder="https://..."
+                {...addCategoryForm.register('image')}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </FormField>
+            <FormField
+              label="Statut"
+              htmlFor="category-status"
+              error={addCategoryForm.formState.errors.status?.message}
+            >
+              <select
+                id="category-status"
+                {...addCategoryForm.register('status')}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </FormField>
+          </div>
           <FormActions>
             <button
               type="button"
@@ -741,6 +857,34 @@ export default function CategoriesPage() {
               className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </FormField>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField
+              label="Image categorie (URL)"
+              htmlFor="category-edit-image"
+              error={editCategoryForm.formState.errors.image?.message}
+            >
+              <input
+                id="category-edit-image"
+                type="url"
+                {...editCategoryForm.register('image')}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </FormField>
+            <FormField
+              label="Statut"
+              htmlFor="category-edit-status"
+              error={editCategoryForm.formState.errors.status?.message}
+            >
+              <select
+                id="category-edit-status"
+                {...editCategoryForm.register('status')}
+                className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </FormField>
+          </div>
           <FormActions>
             <button
               type="button"

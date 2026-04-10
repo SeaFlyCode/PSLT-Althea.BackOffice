@@ -3,6 +3,7 @@ import SalesByCategoryChart from '@/components/dashboard/SalesByCategoryChart'
 import SalesHistogram from '@/components/dashboard/SalesHistogram'
 import AverageBasketChart from '@/components/dashboard/AverageBasketChart'
 import QuickActions from '@/components/dashboard/QuickActions'
+import RecentOrdersPanel from '@/components/dashboard/RecentOrdersPanel'
 import PageHeader from '@/components/layout/PageHeader'
 
 export default function DashboardPage() {
@@ -24,6 +25,8 @@ export default function DashboardPage() {
       </div>
 
       <AverageBasketChart />
+
+      <RecentOrdersPanel />
     </div>
   )
 }

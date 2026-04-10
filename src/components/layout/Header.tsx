@@ -12,6 +12,7 @@ import {
   productsApi,
   usersApi,
 } from '@/lib/api'
+import { startNavigationProgress } from '@/lib/navigationProgress'
 import { Category, Invoice, Message, Order, Product, User } from '@/types'
 
 interface HeaderProps {
@@ -231,6 +232,7 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
       ? results[activeIndex]
       : results[0]
 
+    startNavigationProgress()
     router.push(target.href)
     setIsOpen(false)
     setActiveIndex(-1)
@@ -258,6 +260,7 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
   }
 
   const handleSelectResult = (result: SearchResult) => {
+    startNavigationProgress()
     router.push(result.href)
     setIsOpen(false)
     setActiveIndex(-1)
@@ -265,6 +268,7 @@ export default function Header({ onOpenSidebar }: HeaderProps) {
 
   const handleLogout = () => {
     logout()
+    startNavigationProgress()
     router.replace('/login')
   }
 

@@ -41,8 +41,15 @@ export const messagesApi = {
    * Compatibilité legacy : liste de messages sans pagination
    */
   async list(): Promise<any[]> {
-    const { data } = await axiosInstance.get<PaginatedResponse<any>>('/contact/admin/messages');
-    return data.data.map(mapMessageToLegacy);
+    const { data } = await axiosInstance.get<any>('/contact/admin/messages');
+    const items: any[] = Array.isArray(data.data)
+      ? data.data
+      : Array.isArray((data as any).messages)
+        ? (data as any).messages
+        : Array.isArray(data)
+          ? data
+          : [];
+    return items.map(mapMessageToLegacy);
   },
 
   /**

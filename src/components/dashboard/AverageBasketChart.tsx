@@ -8,24 +8,39 @@ type BasketPoint = {
   label: string
   averageBasket: number
   revenue: number
-  orders: number
+  quantity: number
 }
 
-const formatPeriodLabel = (period: string) => {
-  const parsedDate = new Date(period)
+type ProductAnalyticsPayload = {
+  productAnalytics?: {
+    topSellers?: Array<Record<string, unknown>>
+  }
+}
 
-  if (Number.isNaN(parsedDate.getTime())) {
-    return period
+const getStringValue = (input: Record<string, unknown>, keys: string[]) => {
+  for (const key of keys) {
+    const value = input[key]
+    if (typeof value === 'string' && value.trim()) {
+      return value
+    }
   }
 
-  return parsedDate.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-  })
+  return null
+}
+
+const getNumberValue = (input: Record<string, unknown>, keys: string[]) => {
+  for (const key of keys) {
+    const value = input[key]
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value
+    }
+  }
+
+  return null
 }
 
 export default function AverageBasketChart() {
-  const [groupBy, setGroupBy] = useState<'day' | 'week' | 'month'>('day')
+  const [period, setPeriod] = useState<'7d' | '5w'>('7d')
   const [sales, setSales] = useState<BasketPoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -36,32 +51,38 @@ export default function AverageBasketChart() {
       setIsLoading(true)
 
       try {
-        const response = await analyticsApi.getSales({ groupBy })
-        const safeTimeline = Array.isArray(response?.sales?.timeline)
-          ? response.sales.timeline
-          : []
+        const limit = period === '7d' ? 7 : 12
+        const response = (await analyticsApi.getProducts({ limit, sortBy: 'revenue' })) as ProductAnalyticsPayload
+        const topSellers = response.productAnalytics?.topSellers ?? []
 
         if (!isMounted) {
           return
         }
 
-        const mapped = safeTimeline.map((point) => {
-          const averageBasket = point.orders > 0 ? point.revenue / point.orders : 0
+        const mapped = topSellers
+          .map((item, index) => {
+            const revenue = getNumberValue(item, ['revenue', 'totalRevenue', 'sales']) ?? 0
+            const quantity = getNumberValue(item, ['quantitySold', 'quantity']) ?? 0
+            const averageBasket = quantity > 0 ? revenue / quantity : 0
 
-          return {
-            label: formatPeriodLabel(point.period),
-            averageBasket: Number(averageBasket.toFixed(2)),
-            revenue: point.revenue,
-            orders: point.orders,
-          }
-        })
+            return {
+              label:
+                getStringValue(item, ['categoryName', 'category', 'name']) ??
+                `Categorie ${index + 1}`,
+              averageBasket: Number(averageBasket.toFixed(2)),
+              revenue,
+              quantity,
+            }
+          })
+          .filter((item) => item.revenue > 0)
 
         setSales(mapped)
-      } catch {
+      } catch (error) {
         if (!isMounted) {
           return
         }
 
+        console.error('❌ Erreur AverageBasketChart:', error)
         setSales([])
       } finally {
         if (isMounted) {
@@ -75,7 +96,7 @@ export default function AverageBasketChart() {
     return () => {
       isMounted = false
     }
-  }, [groupBy])
+  }, [period])
 
   const hasData = useMemo(() => sales.length > 0, [sales])
 
@@ -92,13 +113,12 @@ export default function AverageBasketChart() {
         </div>
         <select
           className="input-base w-auto px-3 py-1"
-          value={groupBy}
-          onChange={(event) => setGroupBy(event.target.value as 'day' | 'week' | 'month')}
+          value={period}
+          onChange={(event) => setPeriod(event.target.value as '7d' | '5w')}
           aria-label="Periode du graphique paniers moyens"
         >
-          <option value="day">Par jour</option>
-          <option value="week">Par semaine</option>
-          <option value="month">Par mois</option>
+          <option value="7d">7 jours</option>
+          <option value="5w">5 semaines</option>
         </select>
       </div>
 
@@ -120,7 +140,7 @@ export default function AverageBasketChart() {
                   return [`€${value}`, name]
                 }
 
-                if (name === 'CA') {
+                if (name === 'CA categorie') {
                   return [`€${value}`, name]
                 }
 
@@ -135,7 +155,8 @@ export default function AverageBasketChart() {
             />
             <Legend wrapperStyle={{ paddingTop: 12 }} />
             <Bar dataKey="averageBasket" fill="#00a8b5" name="Panier moyen" radius={[6, 6, 0, 0]} />
-            <Bar dataKey="orders" fill="#003d5c" name="Commandes" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="revenue" fill="#003d5c" name="CA categorie" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="quantity" fill="#10b981" name="Quantite" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       )}

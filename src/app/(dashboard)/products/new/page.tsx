@@ -9,6 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import PageHeader from '@/components/layout/PageHeader'
 import FormField from '@/components/ui/form/FormField'
 import FormActions from '@/components/ui/form/FormActions'
+import ProductImageManager from '@/components/ui/ProductImageManager'
 import { useToast } from '@/components/ui/ToastProvider'
 import { ApiError, categoriesApi, productsApi } from '@/lib/api'
 import type { Category } from '@/types'
@@ -45,6 +46,7 @@ export default function NewProductPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [isLoadingCategories, setIsLoadingCategories] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [images, setImages] = useState<string[]>([])
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
@@ -140,6 +142,14 @@ export default function NewProductPage() {
       }
 
       await productsApi.create(payload)
+
+      if (images.length > 0) {
+        pushToast({
+          type: 'info',
+          title: 'Images ajoutees en local',
+          message: 'Les images sont pretes cote front. Le rattachement API image sera active des que le backend media est branche.',
+        })
+      }
 
       pushToast({
         type: 'success',
@@ -288,6 +298,12 @@ export default function NewProductPage() {
               </option>
             ))}
           </select>
+        </FormField>
+
+        <FormField label="Medias produit" htmlFor="product-images">
+          <div id="product-images">
+            <ProductImageManager images={images} onChange={setImages} />
+          </div>
         </FormField>
 
         <FormActions>

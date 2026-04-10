@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { Download, Mail, Edit, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -798,9 +799,12 @@ export default function InvoicesPage() {
       key: 'order',
       label: 'N° commande',
       render: (invoice) => (
-        <button type="button" className="text-primary hover:text-primary-hover hover:underline">
+        <Link
+          href={`/orders?query=${encodeURIComponent(invoice.order.orderNumber)}`}
+          className="text-primary hover:text-primary-hover hover:underline"
+        >
           {invoice.order.orderNumber}
-        </button>
+        </Link>
       ),
     },
     {
@@ -1191,6 +1195,15 @@ export default function InvoicesPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-medium text-gray-900">{formatCurrency(creditNote.amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.location.href = `mailto:?subject=Avoir ${creditNote.creditNumber}&body=${encodeURIComponent(`Bonjour,\n\nVeuillez trouver l'avoir ${creditNote.creditNumber} lie a la facture ${creditNote.invoiceNumber}.\nMontant: ${formatCurrency(creditNote.amount)}\n\nCordialement`)}`
+                        }}
+                        className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100"
+                      >
+                        Envoyer email
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleCreditNoteDownload(creditNote)}

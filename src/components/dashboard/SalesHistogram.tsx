@@ -24,7 +24,7 @@ const formatPeriodLabel = (period: string) => {
 }
 
 export default function SalesHistogram() {
-  const [groupBy, setGroupBy] = useState<'day' | 'week' | 'month'>('day')
+  const [rangeMode, setRangeMode] = useState<'7d' | '5w'>('7d')
   const [sales, setSales] = useState<SalesChartPoint[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -35,7 +35,7 @@ export default function SalesHistogram() {
       setIsLoading(true)
 
       try {
-        const response = await analyticsApi.getSales({ groupBy })
+        const response = await analyticsApi.getSales({ groupBy: rangeMode === '7d' ? 'day' : 'week' })
         const safeTimeline = Array.isArray(response?.sales?.timeline)
           ? response.sales.timeline
           : []
@@ -44,12 +44,13 @@ export default function SalesHistogram() {
           return
         }
 
-        setSales(safeTimeline)
-      } catch {
+        setSales(rangeMode === '7d' ? safeTimeline.slice(-7) : safeTimeline.slice(-5))
+      } catch (error) {
         if (!isMounted) {
           return
         }
 
+        console.error('❌ Erreur SalesHistogram:', error)
         setSales([])
       } finally {
         if (isMounted) {
@@ -63,7 +64,7 @@ export default function SalesHistogram() {
     return () => {
       isMounted = false
     }
-  }, [groupBy])
+  }, [rangeMode])
 
   const chartData = useMemo(
     () =>
@@ -85,13 +86,12 @@ export default function SalesHistogram() {
         </h2>
         <select
           className="input-base w-auto px-3 py-1"
-          value={groupBy}
-          onChange={(event) => setGroupBy(event.target.value as 'day' | 'week' | 'month')}
+          value={rangeMode}
+          onChange={(event) => setRangeMode(event.target.value as '7d' | '5w')}
           aria-label="Periode du graphique ventes"
         >
-          <option value="day">Par jour</option>
-          <option value="week">Par semaine</option>
-          <option value="month">Par mois</option>
+          <option value="7d">7 jours</option>
+          <option value="5w">5 semaines</option>
         </select>
       </div>
 
